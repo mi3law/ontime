@@ -27,6 +27,20 @@ Click **Sign in with Google** and choose your school account. Google tells OnTim
 
 After signing in, a teacher with one class goes straight to it, a teacher with several goes to the last one used on that device (tap the class name at the top to switch), and a teacher with none goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the admin page has **Set up a class**.
 
+### Putting OnTime on your phone or computer
+
+OnTime can sit on your phone's home screen, or on your computer with your other apps, with its own stopwatch icon. The icon opens OnTime in a window of its own, without the address bar and tabs, and takes you to your class. It's still the same site: nothing to download from an app store, and nothing to update.
+
+- **iPhone or iPad:** open OnTime in Safari, tap **Share**, then **Add to Home Screen** (scroll down the list if you don't see it), then **Add**.
+- **Android phone or tablet:** open OnTime in Chrome, tap the **⋮** menu, then **Add to home screen**, then **Install**.
+- **Chromebook, Windows or Mac, in Chrome:** open OnTime, then click the install button at the right end of the address bar (a small screen with an arrow), or open the **⋮** menu, **Cast, save and share**, **Install OnTime**. In Edge: the **…** menu, **Apps**, **Install OnTime**.
+  - **Chromebook:** OnTime is in the launcher. Right-click it and choose **Pin to shelf**.
+  - **Windows:** OnTime is in the Start menu. For a desktop shortcut, Edge asks after installing; otherwise drag OnTime from the Start menu's list of apps onto the desktop.
+  - **Mac:** OnTime is in Launchpad and the Applications folder. While it's open, right-click its icon in the Dock, then **Options**, **Keep in Dock**.
+- **Mac, in Safari:** **File**, then **Add to Dock**.
+
+Sign in once in the new window. On an iPhone or iPad, the home-screen OnTime keeps its own sign-in and waiting changes, apart from Safari's. If Google's sign-in window doesn't come back to OnTime there, use OnTime in Safari for now and tell the author (it's on the [still open](PRD.md#still-open) list).
+
 ### Setting up a class
 
 1. **Class:** its name (for example "English 10, Period 3"), the room (optional; admins see it), and your name as students know it ("Ms. Rivera").
@@ -126,7 +140,8 @@ Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every shee
 | [class.html](class.html), [src/class-page.js](src/class-page.js) | The teacher's home: Out now, search, the roster, timers, the late panel and undo |
 | [admin.html](admin.html), [src/admin-page.js](src/admin-page.js) | Everyone out now, for admins |
 | [config.js](config.js) | The only settings: the app and school name, the Google client ID, the script's address and the source link |
-| [styles.css](styles.css), [assets/](assets/) | The look: calm and mobile-first, large tap targets, and status colours that always come with a word |
+| [styles.css](styles.css), [assets/](assets/) | The look: calm and mobile-first, large tap targets, and status colours that always come with a word. The stopwatch icon, and the app icons drawn from it |
+| [manifest.webmanifest](manifest.webmanifest) | What a phone or computer needs to add OnTime as an app: its name, icons, colours and the page its icon opens |
 | [src/ui.js](src/ui.js) | What the pages share: start-up, demo mode, the header, sign-in buttons, messages and the sync status |
 | [src/api.js](src/api.js) | Talking to the script: the session, requests, and the outbox that keeps taps on the device until the script confirms them |
 | [src/signin.js](src/signin.js) | Google's sign-in button; it asks Google only who the teacher is |
@@ -134,7 +149,7 @@ Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every shee
 | [src/timing.js](src/timing.js) | The timing rules (7 and 14 minutes), timers and durations |
 | [src/class-state.js](src/class-state.js) | A class's open trips, with the changes not yet confirmed on top |
 | [apps-script/](apps-script/) | The script (`Code.js`, pasted into the editor's `Code.gs` unchanged), its manifest, and the deploy guide |
-| [dev/](dev/) | The demo: a stand-in for Google's services that runs in the browser, and the demo's accounts and sample data |
+| [dev/](dev/) | The demo: a stand-in for Google's services that runs in the browser, and the demo's accounts and sample data. Also [make-icons.sh](dev/make-icons.sh), which draws the app icons |
 | [test/](test/) | `node:test` suites: the roster parser, the timing rules, the outbox, sign-in, the script against the stand-in, the pages and the script agreeing, and the page scripts in a stand-in browser |
 
 No dependencies and no build step. Every page has a strict Content-Security-Policy that allows only this site, Google's sign-in and the script. The pages must be served over https (or from `localhost`); opened from disk, Google's sign-in refuses them.
@@ -152,6 +167,12 @@ npm test
 ```
 
 The tests run offline on made-up data, and on GitHub Actions for every push.
+
+After changing [assets/icon.svg](assets/icon.svg), redraw the app icons (it needs Google Chrome) and commit the PNGs:
+
+```bash
+sh dev/make-icons.sh
+```
 
 ## Privacy
 
