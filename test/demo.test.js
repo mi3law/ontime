@@ -76,11 +76,26 @@ t('the three demo accounts sign in: Rivera (admin, two classes), Chen (one class
   assert.deepEqual(r.classes.map(c => [c.room, c.teacherName]), [['204', 'Ms. Rivera'], ['204', 'Ms. Rivera']]);
   assert.equal(byName(r.classes, 'English 10, Period 3').studentCount, 24);
   assert.equal(byName(r.classes, 'English 11, Period 5').studentCount, 20);
+  assert.deepEqual(['English 10, Period 3', 'English 11, Period 5'].map(name => byName(r.classes, name).block), ['CD', 'EF'], 'each class has its block');
   assert.ok(r.adminSheetUrl, 'the admin gets the admin sheet link');
   const c = await signIn(demo, CHEN);
   assert.deepEqual([c.user.isAdmin, c.classes.map(x => [x.name, x.room, x.studentCount, x.teacherName])], [false, [['Biology, Period 2', '112', 22, 'Mr. Chen']]]);
+  assert.equal(c.classes[0].block, 'AB');
   const n = await signIn(demo, NEW);
   assert.deepEqual([n.user.name, n.user.isAdmin, n.classes], ['New Teacher', false, []]);
+});
+
+t('every demo account signs in with the demo password too; a wrong one is refused', async () => {
+  const { demo } = await seeded();
+  assert.equal(demo.password, 'ontime-demo');
+  for (const a of demo.accounts) {
+    const r = await demo.handle({ action: 'passwordSession', email: a.email, password: demo.password });
+    assert.equal(r.ok, true, `${a.email}: ${JSON.stringify(r)}`);
+    assert.deepEqual([r.user.email, r.user.name], [a.email, a.name]);
+    assert.equal((await ask(demo, r.session.token, 'me')).ok, true);
+  }
+  const wrong = await demo.handle({ action: 'passwordSession', email: CHEN, password: 'not-the-password' });
+  assert.deepEqual([wrong.ok, wrong.code], [false, 'auth']);
 });
 
 t('right now: Period 3 has three out (2, 9, 16 min), Period 5 one (40 min), Biology two (5, 15 min)', async () => {
@@ -101,15 +116,21 @@ t('right now: Period 3 has three out (2, 9, 16 min), Period 5 one (40 min), Biol
   assert.equal(bio.roster.length, 22);
 });
 
-t('getOut shows Rivera all six students out, oldest first; Chen may not see it', async () => {
+t('getOut shows Rivera all six students out, oldest first; Chen, a teacher, sees them too but not the admin sheet', async () => {
   const { demo, clock } = await seeded();
   const r = await signIn(demo, RIVERA);
   const all = await ask(demo, r.session.token, 'getOut');
   assert.equal(all.ok, true, JSON.stringify(all));
   assert.deepEqual(all.rows.map(x => Math.round((clock.now - Date.parse(x.outAt)) / MIN)), [40, 16, 15, 9, 5, 2]);
   assert.deepEqual(all.rows.map(x => x.className), ['English 11, Period 5', 'English 10, Period 3', 'Biology, Period 2', 'English 10, Period 3', 'Biology, Period 2', 'English 10, Period 3']);
+  assert.ok(all.adminSheetUrl, 'the admin gets the admin sheet link');
   const c = await signIn(demo, CHEN);
-  assert.equal((await ask(demo, c.session.token, 'getOut')).code, 'forbidden');
+  const chen = await ask(demo, c.session.token, 'getOut');
+  assert.equal(chen.ok, true, JSON.stringify(chen));
+  assert.deepEqual(chen.rows, all.rows);
+  assert.equal('adminSheetUrl' in chen, false, 'only admins get the admin sheet link');
+  const n = await signIn(demo, NEW);
+  assert.equal((await ask(demo, n.session.token, 'getOut')).code, 'forbidden', 'no class yet, not an admin: no list');
 });
 
 t('each class has ten earlier class days of closed trips with a realistic mix', async () => {
@@ -289,7 +310,7 @@ t('in a page, the three scripts define window.OnTimeDemo and the Google stand-in
   run('dev/demo-backend.js');
   assert.deepEqual(Object.getOwnPropertyNames(win).filter(k => !before.has(k)), ['OnTimeDemo']);
   const demo = win.OnTimeDemo;
-  assert.deepEqual(Object.keys(demo).sort(), ['accounts', 'handle', 'idTokenFor', 'ready', 'reset']);
+  assert.deepEqual(Object.keys(demo).sort(), ['accounts', 'handle', 'idTokenFor', 'password', 'ready', 'reset']);
   await demo.ready;
   assert.equal(typeof win.SpreadsheetApp.openById, 'function', 'the stand-in is installed on the page');
   assert.ok(storage.getItem(STATE_KEY), 'the demo is saved');

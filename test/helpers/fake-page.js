@@ -286,12 +286,15 @@ function fakeStorage() {
 // A stand-in for OnTime's script (apps-script/Code.js), answering as its API does (PRD "Script API"). Small on
 // purpose: the real script has its own tests. Tests may answer a request themselves with script.intercept.
 
+const ADMIN_SHEET_URL = 'https://docs.google.com/spreadsheets/d/admin-sheet/edit';
+
 function fakeScript(clock) {
   const s = {
     clock,
     users: new Map(),        // email → { name, isAdmin }
+    passwords: new Map(),    // email → an OnTime password (passwordSession)
     sessions: new Map(),     // token → email
-    classes: [],             // { classId, name, room, teacherName, teacherEmail, roster, created }
+    classes: [],             // { classId, name, room, block, teacherName, teacherEmail, roster, created }
     trips: new Map(),        // eventId → { eventId, classId, email, name, outAt, inAt, result }
     built: new Map(),        // requestId → classId
     calls: [],               // every request body, in order
@@ -301,7 +304,8 @@ function fakeScript(clock) {
   const ok = extra => Object.assign({ ok: true }, extra, { serverTime: iso(clock.now) });
   const fail = (code, error) => ({ ok: false, code, error, serverTime: iso(clock.now) });
   const info = c => ({ classId: c.classId, name: c.name, room: c.room, teacherName: c.teacherName, teacherEmail: c.teacherEmail,
-    sheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-' + c.classId + '/edit', studentCount: c.roster.length, created: c.created });
+    sheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-' + c.classId + '/edit', studentCount: c.roster.length, created: c.created,
+    block: c.block || '' });
   const open = t => ({ eventId: t.eventId, classId: t.classId, className: s.classes.find(c => c.classId === t.classId).name, name: t.name, email: t.email, outAt: t.outAt });
   const home = email => {
     const u = s.users.get(email);
@@ -327,6 +331,13 @@ function fakeScript(clock) {
 
   s.answer = body => {
     if (body.action === 'session') return fail('auth', "Google didn't confirm this sign-in.");
+    if (body.action === 'passwordSession') {
+      const who = String(body.email || '').trim().toLowerCase();
+      if (!s.users.has(who) || s.passwords.get(who) !== String(body.password || '').trim()) return fail('auth', "That email and password don't match.");
+      const session = s.session(who);
+      if (body.remember === true) session.expiresAt = clock.now + 720 * HOUR;
+      return ok(Object.assign({ session: { token: session.token, expiresAt: session.expiresAt } }, home(who)));
+    }
     const email = s.sessions.get(body.session);
     if (!email) return fail('auth', 'Your sign-in has run out. Sign in again.');
     const cls = () => s.classes.find(c => c.classId === body.classId && c.teacherEmail === email);
@@ -373,13 +384,15 @@ function fakeScript(clock) {
       case 'createClass': {
         const id = body.requestId;
         if (id && s.built.has(id)) return ok({ class: info(s.classes.find(c => c.classId === s.built.get(id))) });
-        const c = s.addClass(email, { name: body.name, room: body.room, teacherName: body.teacherName, roster: body.students, created: iso(clock.now) });
+        const c = s.addClass(email, { name: body.name, room: body.room, block: body.block || '', teacherName: body.teacherName, roster: body.students, created: iso(clock.now) });
         if (id) s.built.set(id, c.classId);
         return ok({ class: info(c) });
       }
       case 'getOut': {
-        if (!s.users.get(email).isAdmin) return fail('forbidden', 'This page is for administrators.');
-        return ok({ rows: s.openTrips().map(t => Object.assign(open(t), { teacherName: s.classes.find(c => c.classId === t.classId).teacherName, room: '' })), thresholds: s.thresholds });
+        const isAdmin = s.users.get(email).isAdmin;
+        if (!isAdmin && !s.classes.some(c => c.teacherEmail === email)) return fail('forbidden', 'This page is for teachers and administrators.');
+        const rows = s.openTrips().map(t => Object.assign(open(t), { teacherName: s.classes.find(c => c.classId === t.classId).teacherName, room: '' }));
+        return ok(Object.assign({ rows, thresholds: s.thresholds }, isAdmin ? { adminSheetUrl: ADMIN_SHEET_URL } : {}));
       }
       default: return fail('bad-request', 'Unknown action.');
     }
@@ -407,7 +420,7 @@ function fakeScript(clock) {
 // Opening a page
 
 // file: 'class.html' etc. o: { search, script, session (an email), storage, fine (a laptop: mouse and keyboard),
-// lastClass, confirm (answers window.confirm), locks (Web Locks for navigator.locks) }.
+// lastClass, confirm (answers window.confirm), locks (Web Locks for navigator.locks), config (added to config.js's) }.
 async function openPage(file, o = {}) {
   const clock = o.clock || { now: T0 };
   const timers = fakeTimers(clock);
@@ -430,7 +443,7 @@ async function openPage(file, o = {}) {
     location: { search, href: 'https://teacher.example/ontime/' + file + search, replace: url => { replaced.push(url); } },
     localStorage: storage,
     navigator: { onLine: true, locks: o.locks },
-    ONTIME_CONFIG: { appName: 'OnTime', schoolName: 'Test School', googleClientId: CLIENT_ID, scriptUrl: SCRIPT_URL, repoUrl: 'https://example.com/ontime' },
+    ONTIME_CONFIG: Object.assign({ appName: 'OnTime', schoolName: 'Test School', googleClientId: CLIENT_ID, scriptUrl: SCRIPT_URL, repoUrl: 'https://example.com/ontime' }, o.config),
     matchMedia: q => ({ matches: !!o.fine && /pointer:\s*fine/.test(q) }),
     confirm: m => { confirms.push(m); return o.confirm === undefined ? true : !!o.confirm; },
     fetch: script.fetch,

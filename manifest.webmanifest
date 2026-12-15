@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "OnTime",
+  "short_name": "OnTime",
+  "description": "Automatically timed one tap bathroom passes: tap to sign a student out, tap again to sign them back in.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#233e82",
+  "theme_color": "#233e82",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

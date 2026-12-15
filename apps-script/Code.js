@@ -3,15 +3,20 @@
  *
  * It is the only thing that reads or writes OnTime's sheets. It runs as the account that deployed it ("Execute as:
  * Me"), answers anyone ("Who has access: Anyone"), and checks every request's sign-in itself: a Google ID token once,
- * at sign-in (checked with Google), then its own signed session token, valid 12 hours. Every write happens under one
+ * at sign-in (checked with Google), or an OnTime password from the private Passwords sheet, then its own signed session
+ * token, valid 12 hours (30 days for a password sign-in that asked to be kept). Every write happens under one
  * script lock, so two teachers tapping at the same moment can't overwrite each other's rows. Each sign-out carries an
  * ID made on the teacher's device, so a retried request never logs a trip twice.
  *
  * What it keeps, all in one Drive folder owned by the script's account:
  *   OnTime/OnTime Admin   Signed out now (everyone out right now), Classrooms (one row per class), Admins, Settings
  *   OnTime/Classes/       one sheet per class: Summary, Log, Roster, Days, then one tab per student
- * Teachers see only their own classes (each class sheet is shared with its teacher); admins, listed in the Admins tab,
- * see everything (the folder is shared with them). Students see nothing.
+ * Teachers see their own classes (each class sheet is shared with its teacher) and, on the Everyone out page, who is
+ * out of class right now school-wide; admins, listed in the Admins tab, see everything, the admin sheet included (the
+ * folder is shared with them). Students see nothing.
+ * And one sheet outside that folder, shared with no one, so no admin can read it:
+ *   OnTime Passwords (keep private)   one row per teacher who may sign in with a password instead of Google
+ * (Protecting a tab of the admin sheet wouldn't do: protection stops edits, but every admin could still read it.)
  *
  * Script properties (Project Settings > Script properties); no address, email or secret is written in this file:
  *   GOOGLE_CLIENT_ID   required. The googleClientId from config.js; sign-in tokens must be issued for it.
@@ -19,6 +24,7 @@
  *   INITIAL_ADMINS     optional. Emails separated by commas or spaces; setup() copies them into the Admins tab.
  *   SESSION_SECRET     made by setup(). Signs session tokens; changing it signs everyone out.
  *   FOLDER_ID, CLASSES_FOLDER_ID, ADMIN_SHEET_ID   made by setup(): the OnTime folder, its Classes folder, the admin sheet.
+ *   PASSWORDS_SHEET_ID   made by setup(): the private Passwords sheet.
  *   undoneIn:<event id>   kept for a while after a sign-in is undone, so a retried undo can't delete the trip.
  *   createClass:<request id>   what became of one attempt to set up a class, so a retry never builds a second sheet.
  *     closeOut() clears both kinds after a day.
@@ -45,6 +51,7 @@
  *   DriveApp: createFolder, getFolderById, getFileById
  *     Folder: getId, getUrl, createFolder, addEditor   File: moveTo, addEditor
  *   LockService: getScriptLock   Lock: tryLock, releaseLock
+ *   CacheService: getScriptCache   Cache: get, put, remove
  *   PropertiesService: getScriptProperties
  *     Properties: getProperties, getProperty, setProperty, setProperties, deleteProperty
  *   UrlFetchApp: fetch   HTTPResponse: getResponseCode, getContentText
@@ -58,12 +65,18 @@
  */
 
 const APP_NAME = 'OnTime';
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 
 const DEFAULT_LATE_MINUTES = 7;
 const DEFAULT_VERY_LATE_MINUTES = 14;
 const DEFAULT_CLOSE_OUT = '17:00';
 const SESSION_MS = 43200000;            // a session lasts 12 hours
+const REMEMBER_MS = 2592000000;         // … or 30 days: a password sign-in that ticked "Keep me signed in"
+const PASSWORD_MIN = 8;                 // shorter passwords in the Passwords sheet don't work (setup says which)
+const PASSWORD_MAX = 200;
+const PASSWORD_TRIES = 5;               // the 5th wrong password for one email in 10 minutes locks that email's
+const PASSWORD_LOCK_MS = 600000;        // password sign-in for 10 minutes (Google sign-in still works)
+const PASSWORD_TRIES_PREFIX = 'pwTries:';
 const CLOCK_TOLERANCE_MS = 600000;      // without a send time, a tap's time is kept if within 10 minutes of the script's
 const UNDO_IN_MS = 1800000;             // a sign-in can be undone for 30 minutes
 const UNDO_MARK_PREFIX = 'undoneIn:';
@@ -81,6 +94,7 @@ const GROW_ROWS = 500;
 
 const MAX_CLASS_NAME = 80;
 const MAX_ROOM = 20;
+const MAX_BLOCK = 10;
 const MAX_TEACHER_NAME = 60;
 const MAX_STUDENT_NAME = 100;
 const MAX_STUDENTS = 200;
@@ -97,8 +111,13 @@ const CLASS_TABS = ['Summary', 'Log', 'Roster', 'Days'];
 const OPEN_HEADERS = ['Student', 'Student email', 'Teacher', 'Class', 'Room', 'Out at', 'Minutes out', 'Status',
   'Class sheet', 'Event ID', 'Class ID'];
 const CLASSROOMS_HEADERS = ['Teacher', 'Teacher email', 'Class', 'Room', 'Sheet', 'Students', 'Class days', 'Sign-outs',
-  'Late (unexcused)', 'Very late (unexcused)', 'Late excused', 'Out now', 'Last sign-out', 'Created', 'Class ID', 'Sheet ID'];
+  'Late (unexcused)', 'Very late (unexcused)', 'Late excused', 'Out now', 'Last sign-out', 'Created', 'Class ID', 'Sheet ID',
+  'Block'];
+const CLASSROOMS_BLOCK_COL = 17;   // Q: last, so a Classrooms tab made before it existed keeps every other column
 const ADMINS_HEADERS = ['Email', 'Note'];
+const PASSWORDS_SHEET_NAME = 'OnTime Passwords (keep private)';
+const TAB_PASSWORDS = 'Passwords';
+const PASSWORDS_HEADERS = ['Email', 'Password', 'Name', 'Note'];
 const SUMMARY_HEADERS = ['Name', 'Email', 'Days since last sign-out', 'Sign-outs', 'Late (unexcused)',
   'Very late (unexcused)', 'Late excused', 'Sign-outs per class day', 'Late unexcused %', 'Very late unexcused %'];
 const LOG_HEADERS = ['Date', 'Student', 'Email', 'Out', 'In', 'Minutes', 'Result', 'Excused', 'Comment', 'Event ID'];
@@ -108,6 +127,10 @@ const STUDENT_TRIP_HEADERS = ['Date', 'Out', 'In', 'Minutes', 'Result', 'Excused
 
 const ROSTER_NOTE = 'Add or remove students here. OnTime picks up changes the next time the class opens.';
 const SETTINGS_NOTE = 'Change these and OnTime uses the new values on the next sign-in. Write the close-out time like 17:00 or 5:00 PM.';
+const PASSWORDS_NOTE = 'One row per teacher who may sign in with a password instead of Google, for example on a phone ' +
+  "that isn't signed in to their school account. Password: at least 8 characters, and not one they use anywhere else. " +
+  'Name: optional, shown in OnTime. Changing or deleting a row signs that teacher out of every device that used the ' +
+  "password. Keep this sheet private: don't share it, and don't move it into the OnTime folder, which every admin can open.";
 const SUMMARY_PROTECTION = 'OnTime keeps this tab up to date';
 const AUTO_CLOSED = 'Not signed back in (closed automatically)';
 
@@ -139,6 +162,11 @@ const MSG = {
   signInFailed: "Google didn't confirm this sign-in. Try signing in again.",
   wrongDomain: 'Sign in with your school Google account.',
   sessionOver: 'Your sign-in has run out. Sign in again.',
+  passwordsOff: "Password sign-in isn't turned on for OnTime. Sign in with Google.",
+  passwordWrong: "That email and password don't match. If you don't have an OnTime password, ask an OnTime admin " +
+    'for one, or sign in with Google.',
+  passwordChanged: 'Your OnTime password was changed or removed. Sign in again.',
+  noPasswordsSheet: "OnTime can't open its passwords sheet. Sign in with Google, or ask an OnTime admin to run setup.",
   noClassId: 'The request has no class.',
   noClass: "OnTime can't find this class. It may have been removed from the admin sheet.",
   otherTeacher: 'This class belongs to another teacher.',
@@ -154,9 +182,10 @@ const MSG = {
   commentText: 'A comment must be text.',
   commentLength: 'A comment can be up to 500 characters.',
   tooLateToUndo: "This trip can't be undone any more; edit it in the Log.",
-  adminsOnly: 'This page is for administrators.',
+  teachersAndAdmins: 'This page is for teachers and administrators.',
   className: 'Give the class a name, up to 80 characters.',
   room: 'The room can be up to 20 characters.',
+  block: 'The block can be up to 10 letters or digits, for example CD.',
   teacherName: 'Add your name as students know it, up to 60 characters.',
   noStudents: 'Add at least one student to the roster.',
   tooManyStudents: 'A class can have up to 200 students.',
@@ -206,6 +235,7 @@ function handle_(e) {
 function route_(req, body) {
   const action = body.action;
   if (action === 'session') return startSession_(req, body.idToken);
+  if (action === 'passwordSession') return passwordSession_(req, body);
   if (ACTIONS.indexOf(action) === -1) throw fail_('bad-request', MSG.unknownAction);
   const user = signedInUser_(req, body.session);
   if (action === 'me') return home_(req, user);
@@ -299,10 +329,18 @@ function startSession_(req, idToken) {
   if (!clientId) throw fail_('server', MSG.noClientId);
   const secret = prop_(req, 'SESSION_SECRET');
   if (!secret) throw fail_('server', MSG.notSetUp);
-  const who = checkIdToken_(idToken, clientId, prop_(req, 'ALLOWED_DOMAIN').toLowerCase().replace(/^@/, ''));
+  const who = checkIdToken_(idToken, clientId, allowedDomain_(req));
   const expiresAt = now_().getTime() + SESSION_MS;
   const token = makeSessionToken_({ e: who.email, n: who.name, x: expiresAt }, secret);
   return Object.assign({ session: { token: token, expiresAt: expiresAt } }, home_(req, who));
+}
+
+function allowedDomain_(req) {
+  return domainOf_(prop_(req, 'ALLOWED_DOMAIN'));
+}
+
+function domainOf_(value) {
+  return str_(value).trim().toLowerCase().replace(/^@/, '');
 }
 
 function checkIdToken_(idToken, clientId, allowedDomain) {
@@ -363,6 +401,118 @@ function looksLikeIdToken_(idToken, clientId) {
   return Number(claims.exp) * 1000 > now_().getTime();
 }
 
+/**
+ * Signs in with an email and an OnTime password from the private Passwords sheet, for a device that isn't signed in to
+ * the school's Google account. The same session as a Google sign-in, except that it carries a mark of the password, so
+ * changing or deleting the teacher's row ends it on every device (signedInUser_ checks), and that remember: true keeps
+ * it for 30 days instead of 12 hours. Five wrong passwords for one email in 10 minutes lock that email's password
+ * sign-in for 10 minutes, the right password included. "No such email" and "wrong password" answer alike, and count
+ * alike, so the answer never tells who has a password.
+ */
+function passwordSession_(req, body) {
+  const secret = prop_(req, 'SESSION_SECRET');
+  if (!secret) throw fail_('server', MSG.notSetUp);
+  const email = normEmail_(body.email);
+  const typed = typeof body.password === 'string' ? body.password.trim() : '';
+  if (!isEmail_(email) || !typed || typed.length > PASSWORD_MAX) throw fail_('auth', MSG.passwordWrong);
+  const entries = passwords_(req);
+  if (!entries || !Object.keys(entries).length) throw fail_('auth', MSG.passwordsOff);
+  const entry = entries[email] || null;
+
+  // Counted under the lock, so a burst of guesses sent at once can't all slip in before the count catches up. The
+  // cache key is a signature of the email, so the cache never holds an address.
+  const key = PASSWORD_TRIES_PREFIX + signature_(email, secret);
+  const verdict = locked_(function () {
+    const cache = CacheService.getScriptCache();
+    const now = now_().getTime();
+    let tries = readTries_(cache.get(key));
+    if (tries.until > now) return { lockedMs: tries.until - now };
+    if (entry && sameText_(entry.password, typed)) {
+      if (tries.n) cache.remove(key);
+      return { ok: true };
+    }
+    if (!(now - tries.first < PASSWORD_LOCK_MS)) tries = { n: 0, first: now, until: 0 };
+    tries.n++;
+    if (tries.n >= PASSWORD_TRIES) tries.until = now + PASSWORD_LOCK_MS;
+    cache.put(key, JSON.stringify(tries), Math.ceil(PASSWORD_LOCK_MS / 1000));
+    return tries.until ? { lockedMs: PASSWORD_LOCK_MS } : { ok: false };
+  });
+  if (verdict.lockedMs) {
+    const minutes = Math.max(1, Math.ceil(verdict.lockedMs / 60000));
+    throw fail_('locked', 'Too many wrong passwords for this email. Try again in ' + minutes +
+      (minutes === 1 ? ' minute' : ' minutes') + ', or sign in with Google.');
+  }
+  if (!verdict.ok) throw fail_('auth', MSG.passwordWrong);
+
+  const who = { email: email, name: entry.name || email.split('@')[0] };
+  const expiresAt = now_().getTime() + (body.remember === true ? REMEMBER_MS : SESSION_MS);
+  const token = makeSessionToken_({ e: who.email, n: who.name, x: expiresAt, p: passwordMark_(email, entry.password, secret) }, secret);
+  return Object.assign({ session: { token: token, expiresAt: expiresAt } }, home_(req, who));
+}
+
+function readTries_(text) {
+  let t = null;
+  try {
+    t = text ? JSON.parse(text) : null;
+  } catch (err) {
+    t = null;
+  }
+  if (!t || typeof t !== 'object') return { n: 0, first: 0, until: 0 };
+  return { n: Number(t.n) || 0, first: Number(t.first) || 0, until: Number(t.until) || 0 };
+}
+
+/**
+ * A mark of one teacher's current password, kept in their password sessions: it changes when the password does. A
+ * signature, so it tells nothing about the password, even to someone holding the token.
+ */
+function passwordMark_(email, password, secret) {
+  return signature_(asciiJson_(['password', email, password]), secret).slice(0, 22);
+}
+
+/**
+ * The Passwords sheet's working entries by email ({ password, name }), or null when there is no Passwords sheet yet
+ * (setup makes it). Read once per request.
+ */
+function passwords_(req) {
+  if (req.memo.passwords === undefined) {
+    const id = prop_(req, 'PASSWORDS_SHEET_ID');
+    let entries = null;
+    if (id) {
+      let ss;
+      try {
+        ss = openSs_(req, id);
+      } catch (err) {
+        console.error('OnTime could not open the passwords sheet: ' + (err && err.message ? err.message : err));
+        throw fail_('server', MSG.noPasswordsSheet);
+      }
+      entries = readPasswords_(ss, allowedDomain_(req)).entries;
+    }
+    req.memo.passwords = entries;
+  }
+  return req.memo.passwords;
+}
+
+/**
+ * The rows of the passwords sheet's first tab (found by position, so renaming it changes nothing) that work: a valid
+ * email, from the school's domain when ALLOWED_DOMAIN is set, and a password of 8 to 200 characters. The first row for
+ * an email counts. Also answers what was left out, for setup to report.
+ */
+function readPasswords_(ss, domain) {
+  const entries = Object.create(null);
+  const skipped = { badEmail: 0, otherDomain: 0, badPassword: 0, duplicate: 0 };
+  rowsOf_(ss.getSheets()[0], 2, 3).forEach(function (v) {
+    if (!str_(v[0]).trim() && !str_(v[1]).trim()) return;   // a blank row
+    const email = normEmail_(v[0]);
+    const password = typeof v[1] === 'number' ? String(v[1]) : typeof v[1] === 'string' ? v[1].trim() : '';
+    if (!isEmail_(email)) { skipped.badEmail++; return; }
+    if (domain && !endsWith_(email, '@' + domain)) { skipped.otherDomain++; return; }
+    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) { skipped.badPassword++; return; }
+    if (entries[email]) { skipped.duplicate++; return; }
+    entries[email] = { password: password, name: oneLine_(v[2]).slice(0, MAX_TEACHER_NAME) };
+  });
+  return { entries: entries, skipped: skipped };
+}
+
 /** payload.signature, both web-safe base64. The payload is ASCII-only JSON, so no character set can garble a name. */
 function makeSessionToken_(data, secret) {
   const payload = Utilities.base64EncodeWebSafe(asciiJson_(data));
@@ -373,13 +523,24 @@ function signature_(payload, secret) {
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, secret));
 }
 
-/** The signed-in user ({ email, name }) from a session token, or auth. Never trusts anything the token doesn't sign. */
+/**
+ * The signed-in user ({ email, name }) from a session token, or auth. Never trusts anything the token doesn't sign. A
+ * password session also needs the teacher's password to be the one it was made with, so it ends, everywhere, as soon
+ * as their row in the Passwords sheet changes or goes.
+ */
 function signedInUser_(req, token) {
   const secret = prop_(req, 'SESSION_SECRET');
   if (!secret) throw fail_('server', MSG.notSetUp);
   const data = readSessionToken_(token, secret);
   if (!data) throw fail_('auth', MSG.sessionOver);
-  return data;
+  if (data.mark) {
+    const entries = passwords_(req);
+    const entry = entries ? entries[data.email] : null;
+    if (!entry || !sameText_(passwordMark_(data.email, entry.password, secret), data.mark)) {
+      throw fail_('auth', MSG.passwordChanged);
+    }
+  }
+  return { email: data.email, name: data.name };
 }
 
 function readSessionToken_(token, secret) {
@@ -397,8 +558,9 @@ function readSessionToken_(token, secret) {
   if (!data || typeof data !== 'object') return null;
   const email = normEmail_(data.e);
   if (!isEmail_(email) || typeof data.x !== 'number' || !(data.x > now_().getTime())) return null;
+  if (data.p !== undefined && (typeof data.p !== 'string' || !data.p)) return null;
   const name = typeof data.n === 'string' ? oneLine_(data.n) : '';
-  return { email: email, name: name || email.split('@')[0] };
+  return { email: email, name: name || email.split('@')[0], mark: data.p || '' };
 }
 
 /** Compares every character, so the time taken doesn't tell how much of a forged signature was right. */
@@ -534,7 +696,7 @@ function tz_(req) {
 
 function classrooms_(req) {
   if (!req.memo.classrooms) {
-    req.memo.classrooms = rowsOf_(adminTab_(req, TAB_CLASSROOMS), 2, 16).map(function (v, i) {
+    req.memo.classrooms = rowsOf_(adminTab_(req, TAB_CLASSROOMS), 2, CLASSROOMS_BLOCK_COL).map(function (v, i) {
       return {
         row: i + 2,
         teacherName: str_(v[0]).trim(),
@@ -546,6 +708,7 @@ function classrooms_(req) {
         created: isDate_(v[13]) && isFinite(v[13].getTime()) ? v[13] : null,
         classId: str_(v[14]).trim(),
         sheetId: str_(v[15]).trim(),
+        block: blockCode_(v[16]),
       };
     }).filter(function (c) { return c.classId && c.sheetId; });
   }
@@ -571,6 +734,7 @@ function classInfo_(c) {
     sheetUrl: sheetUrl_(c.sheetId),
     studentCount: c.students,
     created: iso_(c.created),
+    block: c.block || '',
   };
 }
 
@@ -622,6 +786,7 @@ function readRoster_(req, ss) {
 function createClass_(req, user, body) {
   const name = requiredText_(body.name, MAX_CLASS_NAME, MSG.className);
   const room = optionalText_(body.room, MAX_ROOM, MSG.room);
+  const block = blockOf_(body.block);
   const teacherName = requiredText_(body.teacherName, MAX_TEACHER_NAME, MSG.teacherName);
   const students = cleanStudents_(body.students);
   // One ID per setup attempt, the same for every retry of it. Pages from before it was sent still work, unprotected.
@@ -649,7 +814,7 @@ function createClass_(req, user, body) {
     shareWith_(file, user.email, 'class sheet', ownerEmail_());
     cls = {
       row: 0, classId: classId, name: name, room: room, teacherName: teacherName, teacherEmail: user.email,
-      sheetId: sheetId, students: students.length, days: 0, created: new Date(now_().getTime()),
+      sheetId: sheetId, students: students.length, days: 0, created: new Date(now_().getTime()), block: block,
     };
     // Built: from here on, a retry only has to register it.
     if (requestId) writeCreateMark_(requestId, builtMark_(cls));
@@ -722,6 +887,7 @@ function builtMark_(cls) {
   return {
     email: cls.teacherEmail, state: 'built', at: now_().getTime(), classId: cls.classId, sheetId: cls.sheetId,
     name: cls.name, room: cls.room, teacherName: cls.teacherName, students: cls.students, created: cls.created.getTime(),
+    block: cls.block,
   };
 }
 
@@ -729,7 +895,7 @@ function classFromMark_(m) {
   return {
     row: 0, classId: str_(m.classId), name: str_(m.name), room: str_(m.room), teacherName: str_(m.teacherName),
     teacherEmail: str_(m.email), sheetId: str_(m.sheetId), students: Number(m.students) || 0, days: 0,
-    created: new Date(Number(m.created) || now_().getTime()),
+    created: new Date(Number(m.created) || now_().getTime()), block: blockCode_(m.block),
   };
 }
 
@@ -737,6 +903,23 @@ function requiredText_(value, max, message) {
   const s = typeof value === 'string' ? oneLine_(value) : '';
   if (!s || s.length > max) throw fail_('bad-request', message);
   return s;
+}
+
+/**
+ * The class's block from createClass: none, or a code such as "CD" (config.js's blocks name them; the script keeps
+ * whatever code the page sends, so a school can change its blocks without a new script version).
+ */
+function blockOf_(value) {
+  if (value == null || value === '') return '';
+  const code = typeof value === 'string' ? blockCode_(value) : '';
+  if (!code) throw fail_('bad-request', MSG.block);
+  return code;
+}
+
+/** A block code as kept: letters and digits only, in capitals, so "cd" or "C/D" typed in Classrooms reads as "CD". */
+function blockCode_(v) {
+  const code = str_(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return code.length <= MAX_BLOCK ? code : '';
 }
 
 function optionalText_(value, max, message) {
@@ -805,7 +988,14 @@ function appendClassroom_(req, cls) {
   sheet.appendRow([
     text_(cls.teacherName), text_(cls.teacherEmail), text_(cls.name), text_(cls.room), hyperlink_(sheetUrl_(cls.sheetId)),
     cls.students, 0, 0, 0, 0, 0, outNowFormula_(row), '', cls.created, text_(cls.classId), text_(cls.sheetId),
+    text_(cls.block),
   ]);
+  // A Classrooms tab made before Block existed gets its header the first time a class is added.
+  const head = sheet.getRange(1, CLASSROOMS_BLOCK_COL);
+  if (!str_(head.getValue()).trim()) {
+    head.setValue(CLASSROOMS_HEADERS[CLASSROOMS_BLOCK_COL - 1]);
+    head.setFontWeight('bold');
+  }
   req.memo.classrooms = null;
 }
 
@@ -1544,17 +1734,21 @@ function outNowFormula_(row) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// getOut (admins): everyone out of class now, school-wide
+// getOut (teachers and admins): everyone out of class now, school-wide. A teacher is anyone with a class in OnTime.
+// Only admins get the admin sheet's link: the sheet stays theirs alone.
 
 function getOut_(req, user) {
-  if (!isAdmin_(req, user.email)) throw fail_('forbidden', MSG.adminsOnly);
+  const isAdmin = isAdmin_(req, user.email);
+  if (!isAdmin && !classesFor_(req, user.email).length) throw fail_('forbidden', MSG.teachersAndAdmins);
   const rows = openRows_(adminTab_(req, TAB_OPEN)).filter(function (r) { return r.eventId; }).map(function (r) {
     return {
       eventId: r.eventId, classId: r.classId, name: r.name, email: r.email, teacherName: r.teacherName,
       className: r.className, room: r.room, outAt: iso_(r.outAt),
     };
   });
-  return { rows: sortByOut_(rows), thresholds: thresholds_(req), adminSheetUrl: adminSs_(req).getUrl() };
+  const answer = { rows: sortByOut_(rows), thresholds: thresholds_(req) };
+  if (isAdmin) answer.adminSheetUrl = adminSs_(req).getUrl();
+  return answer;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1720,6 +1914,22 @@ function setupLocked_() {
   ensureAdminTabs_(ss, fresh);
   ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);   // keeps Minutes out and Status current
 
+  // The Passwords sheet stays in My Drive, outside the OnTime folder: the folder is shared with every admin.
+  let passwords = null;
+  if (read('PASSWORDS_SHEET_ID')) {
+    try {
+      passwords = SpreadsheetApp.openById(read('PASSWORDS_SHEET_ID'));
+    } catch (err) {
+      console.log('The passwords sheet in PASSWORDS_SHEET_ID could not be opened, so setup makes a new, empty one.');
+    }
+  }
+  if (!passwords) {
+    passwords = SpreadsheetApp.create(PASSWORDS_SHEET_NAME);
+    passwords.setSpreadsheetTimeZone(tz);
+    buildPasswordsTab_(passwords.getSheets()[0]);
+    saved.PASSWORDS_SHEET_ID = passwords.getId();
+  }
+
   if (!read('SESSION_SECRET')) saved.SESSION_SECRET = Utilities.getUuid() + Utilities.getUuid();
   if (Object.keys(saved).length) store.setProperties(saved);
 
@@ -1752,8 +1962,24 @@ function setupLocked_() {
   if (!admins.length) missing.push('add admins: type their emails in the Admins tab (or in INITIAL_ADMINS), then run shareWithAdmins');
   console.log('OnTime folder: ' + folder.getUrl());
   console.log('OnTime Admin sheet: ' + ss.getUrl());
+  console.log('OnTime Passwords sheet (private: share it with no one): ' + passwords.getUrl());
+  console.log(passwordReport_(readPasswords_(passwords, domainOf_(read('ALLOWED_DOMAIN')))));
   console.log(missing.length ? 'Still to do: ' + missing.join('; ') + '.' : 'OnTime is set up. Next: deploy it as a web app.');
-  return { folderUrl: folder.getUrl(), adminSheetUrl: ss.getUrl(), missing: missing };
+  return { folderUrl: folder.getUrl(), adminSheetUrl: ss.getUrl(), passwordsSheetUrl: passwords.getUrl(), missing: missing };
+}
+
+/** One line for the Execution log: how many teachers can sign in with a password, and any rows that don't work. */
+function passwordReport_(result) {
+  const n = Object.keys(result.entries).length;
+  const s = result.skipped;
+  const problems = [];
+  if (s.badEmail) problems.push(s.badEmail + ' without a valid email');
+  if (s.otherDomain) problems.push(s.otherDomain + ' with an email outside ALLOWED_DOMAIN');
+  if (s.badPassword) problems.push(s.badPassword + ' with a password shorter than ' + PASSWORD_MIN + ' characters (or blank)');
+  if (s.duplicate) problems.push(s.duplicate + ' repeating an email above it (only the first row counts)');
+  const line = n ? 'Password sign-in: ' + n + (n === 1 ? ' teacher has' : ' teachers have') + ' a password.' :
+    'Password sign-in is off: no teacher has a password in the Passwords sheet.';
+  return problems.length ? line + " These rows don't work: " + problems.join('; ') + '.' : line;
 }
 
 function openFolder_(id) {
@@ -1813,6 +2039,19 @@ function buildAdminsTab_(sheet) {
   headerRow_(sheet, ADMINS_HEADERS);
   sheet.setColumnWidth(1, 260);
   sheet.setColumnWidth(2, 260);
+}
+
+function buildPasswordsTab_(sheet) {
+  sheet.setName(TAB_PASSWORDS);
+  headerRow_(sheet, PASSWORDS_HEADERS);
+  sheet.getRange('B:B').setNumberFormat('@');   // plain text, so a password like 00123456 keeps its zeros
+  sheet.getRange('F1').setValue(PASSWORDS_NOTE);
+  sheet.getRange('F1').setWrap(true);
+  sheet.setColumnWidth(1, 260);
+  sheet.setColumnWidth(2, 180);
+  sheet.setColumnWidth(3, 160);
+  sheet.setColumnWidth(4, 200);
+  sheet.setColumnWidth(6, 420);
 }
 
 function buildSettingsTab_(sheet) {

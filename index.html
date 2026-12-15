@@ -3,15 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#233e82">
   <title>OnTime</title>
-  <meta name="description" content="Bathroom passes that keep their own time: one tap to sign a student out, one to sign them back in.">
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <meta name="description" content="Automatically timed one tap bathroom passes: tap to sign a student out, tap again to sign them back in.">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="OnTime">
   <link rel="stylesheet" href="styles.css">
   <script defer src="config.js"></script>
   <script defer src="src/timing.js"></script>
+  <script defer src="src/blocks.js"></script>
   <script defer src="src/roster.js"></script>
   <script defer src="src/api.js"></script>
   <script defer src="src/signin.js"></script>
@@ -25,7 +31,7 @@
       <p class="noscript">OnTime needs JavaScript. Turn JavaScript on for this page, then reload it.</p>
     </noscript>
 
-    <h1 class="landing-brand"><img src="assets/icon.svg" alt="" width="56" height="56"><span>OnTime</span></h1>
+    <h1 class="landing-brand"><img src="assets/uas-globe-white.webp" alt="" width="56" height="56"><span>OnTime</span></h1>
 
     <p id="status" class="status-line" role="status" aria-live="polite">Loading…</p>
     <p id="error" class="error-box" role="alert" hidden></p>
@@ -38,12 +44,11 @@
     </section>
 
     <div id="intro" class="intro" hidden>
-      <p class="tagline">Bathroom passes that keep their own time</p>
+      <p class="tagline">Automatically timed one tap bathroom passes</p>
       <ul class="points">
-        <li>One tap to sign a student out, one to sign them back in. OnTime keeps the time.</li>
-        <li>Live timers: a student out too long turns orange, then red.</li>
-        <li>Every trip goes into the class's Google Sheet with per-student totals and late rates, so frequent and long trips stand out.</li>
-        <li>School leaders see everyone out of class right now.</li>
+        <li>Tap to sign a student out, tap again to sign them back in; time is automatically tracked.</li>
+        <li>Every trip goes into the class's Google Sheet with per-student totals and late rates, so frequent abusers stand out.</li>
+        <li>Teachers and school leaders see everyone out of class right now.</li>
       </ul>
 
       <section class="signin-panel" aria-labelledby="signin-title">
@@ -60,6 +65,7 @@
   <footer class="foot">
     <p class="privacy">Class data stays in the school's Google Workspace. OnTime collects nothing else: no tracking, no analytics.</p>
     <p><a id="source-link" href="https://github.com/mi3law/ontime" rel="noopener noreferrer">Source code</a></p>
+    <p class="school"><img src="assets/uas-logo-white.webp" alt="The Universal American School, Kuwait. Celebrating 50 years, 1976 to 2026." width="1400" height="240"></p>
   </footer>
 </body>
 </html>

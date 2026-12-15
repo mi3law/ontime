@@ -12,12 +12,14 @@
 
   const STATE_KEY = 'ontime.demo.state';
   const PREFIX = 'ontime.demo.';
-  const VERSION = 1;   // bump when the seed changes, so browsers holding an older demo start fresh
+  const VERSION = 3;   // bump when the seed changes, so browsers holding an older demo start fresh
   const TZ = 'Asia/Kuwait';
   const OWNER = 'owner@demo.school';
   const DOMAIN = 'demo.school';
   const MIN = 60 * 1000;
   const SERVER_ERROR = "Something went wrong in OnTime's script. Try again.";
+  // Every demo account's OnTime password, in the demo's Passwords sheet, so password sign-in can be tried too.
+  const DEMO_PASSWORD = 'ontime-demo';
 
   const ACCOUNTS = [
     { email: 'ms.rivera@demo.school', name: 'Ms. Rivera', label: 'Ms. Rivera', description: 'Teacher and admin, with two classes' },
@@ -31,22 +33,23 @@
     return { name: full, email: `${slug(first)}.${slug(rest.join(''))}@${DOMAIN}` };
   });
 
-  // In the order they meet each day, so the seeding clock only moves forward.
+  // In the order they meet each day, so the seeding clock only moves forward. Each starts when its block does
+  // (config.js's blocks).
   const CLASSES = [
     {
-      key: 'bio', teacher: 'mr.chen@demo.school', name: 'Biology, Period 2', room: '112', start: [7, 45],
+      key: 'bio', teacher: 'mr.chen@demo.school', name: 'Biology, Period 2', room: '112', block: 'AB', start: [7, 30],
       students: roster(['Aisha Bello', 'Bruno Costa', 'Celine Dubois', 'Dina Fares', 'Emre Kaya', 'Faisal Jaber', 'Grace Liu', 'Hassan Najjar',
         'Ines Moreau', 'Jonah Ward', 'Kenji Sato', 'Layla Hussain', 'Maya Patel', 'Nikolai Ivanov', 'Olivia Hart', 'Pablo Ortega', 'Reem Khoury',
         'Sami Abboud', 'Talia Stern', 'Walid Hijazi', 'Ximena Ruiz', 'Zayd Malik']),
     },
     {
-      key: 'p3', teacher: 'ms.rivera@demo.school', name: 'English 10, Period 3', room: '204', start: [9, 0],
+      key: 'p3', teacher: 'ms.rivera@demo.school', name: 'English 10, Period 3', room: '204', block: 'CD', start: [9, 7],
       students: roster(['Amira Haddad', 'Ben Okafor', 'Chloé Martin', 'Daniel Reyes', 'Elif Yilmaz', 'Farah Saleh', 'Gabriel Silva', 'Hana Kim',
         'Imran Qureshi', 'Jade Thompson', 'Karim Mansour', 'Leila Farouk', 'Mateo Alvarez', 'Nadia Petrov', 'Omar Khalil', 'Priya Raman',
         'Rami Aziz', 'Sofia Rossi', 'Tariq Hamdan', 'Uma Desai', 'Victor Nguyen', 'Yara Nasser', 'Zoë Clarke', 'Adam Fischer']),
     },
     {
-      key: 'p5', teacher: 'ms.rivera@demo.school', name: 'English 11, Period 5', room: '204', start: [11, 0],
+      key: 'p5', teacher: 'ms.rivera@demo.school', name: 'English 11, Period 5', room: '204', block: 'EF', start: [11, 17],
       students: roster(['Bilal Rahman', 'Clara Jensen', 'Dana Youssef', 'Ethan Brooks', 'Fatima Idris', 'George Mendes', 'Huda Barakat',
         'Isaac Cohen', 'Jana Novak', 'Khalid Darwish', 'Lina Haddad', 'Marco Bianchi', 'Noor Ali', 'Oscar Lindqvist', 'Rania Suleiman',
         'Samir Bose', 'Tala Ibrahim', 'Usman Tariq', 'Vera Kowalski', 'Yusuf Demir']),
@@ -179,6 +182,9 @@
       configure();
       offset = 0;
       win.setup();
+      const passwordsId = mock.globals.PropertiesService.getScriptProperties().getProperty('PASSWORDS_SHEET_ID');
+      const passwords = mock.globals.SpreadsheetApp.openById(passwordsId).getSheets()[0];
+      for (const a of ACCOUNTS) passwords.appendRow([a.email, DEMO_PASSWORD, a.name, 'Demo account']);
       const realNow = baseNow();
       const at = ms => { offset = ms - baseNow(); };
       const iso = ms => new Date(ms).toISOString();
@@ -208,7 +214,7 @@
         const ids = {};
         for (const c of CLASSES) {
           const token = signIn(c.teacher);
-          ids[c.key] = must(post({ action: 'createClass', session: token, name: c.name, room: c.room, teacherName: nameOf(c.teacher), students: c.students }), `creating ${c.name}`).class.classId;
+          ids[c.key] = must(post({ action: 'createClass', session: token, name: c.name, room: c.room, block: c.block, teacherName: nameOf(c.teacher), students: c.students }), `creating ${c.name}`).class.classId;
         }
 
         const rnd = random(20261215);
@@ -320,6 +326,7 @@
     return {
       ready,
       accounts: ACCOUNTS.map(a => Object.assign({}, a)),
+      password: DEMO_PASSWORD,
       idTokenFor,
       handle,
       reset,

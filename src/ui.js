@@ -31,6 +31,15 @@
     loadingGoogle: 'Loading Google sign-in…',
     noSignIn: "Google sign-in isn't available on this page. Reload to try again.",
     pickDemo: 'Sign in as one of the demo accounts:',
+    passwordSummary: 'Sign in with an OnTime password',
+    passwordNote: "For a phone or other device that isn't signed in to your school Google account. An OnTime admin gives you the password.",
+    passwordDemo: pw => "In the demo, every account's password is " + pw + '.',
+    passwordEmail: 'School email',
+    passwordLabel: 'OnTime password',
+    passwordRemember: 'Keep me signed in on this device for 30 days (only on your own device)',
+    passwordSubmit: 'Sign in',
+    needEmail: 'Type your school email.',
+    needPassword: 'Type your OnTime password.',
   };
 
   const str = v => (v == null ? '' : String(v));
@@ -314,8 +323,50 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Sign-in: Google's button (live), or one button per made-up account (demo). onSignedIn gets the script's session
-  // answer ({ session, user, classes, thresholds, adminSheetUrl? }).
+  // Sign-in: Google's button (live), or one button per made-up account (demo), and below it, folded away, a form for
+  // an OnTime password (for a phone or other device that isn't signed in to the school's Google account). onSignedIn
+  // gets the script's session answer ({ session, user, classes, thresholds, adminSheetUrl? }).
+
+  let formCount = 0;
+
+  // The password form. attempt(run, lines) is renderSignIn's: it runs the sign-in and shows how it went in lines.
+  function passwordForm(ctx, attempt) {
+    const n = ++formCount;
+    const emailId = 'signin-email-' + n;
+    const passId = 'signin-password-' + n;
+    const email = el('input', { type: 'email', id: emailId, name: 'email', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', inputmode: 'email' });
+    const password = el('input', { type: 'password', id: passId, name: 'password', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false' });
+    const remember = el('input', { type: 'checkbox', name: 'remember' });
+    const submit = el('button', { type: 'submit', class: 'button primary' }, TEXT.passwordSubmit);
+    const status = el('p', { class: 'signin-status', role: 'status', 'aria-live': 'polite' });
+    const error = el('p', { class: 'error', role: 'alert', hidden: true });
+    const demo = ctx.demo && window.OnTimeDemo && window.OnTimeDemo.password ? str(window.OnTimeDemo.password) : '';
+
+    function send(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();   // the page never navigates (CSP: form-action 'none')
+      const address = email.value.trim();
+      if (!address) { showError(error, TEXT.needEmail); email.focus(); return; }
+      if (!password.value.trim()) { showError(error, TEXT.needPassword); password.focus(); return; }
+      attempt(() => ctx.api.signInWithPassword(address, password.value, remember.checked), {
+        status,
+        error,
+        onFail(err) {
+          if (err && err.code === 'auth') password.value = '';   // a wrong password: type it again
+          password.focus();
+        },
+      });
+    }
+
+    const form = el('form', { class: 'password-form', novalidate: true, onsubmit: send },
+      el('p', { class: 'password-note' }, demo ? TEXT.passwordDemo(demo) : TEXT.passwordNote),
+      el('div', { class: 'field' }, el('label', { for: emailId }, TEXT.passwordEmail), email),
+      el('div', { class: 'field' }, el('label', { for: passId }, TEXT.passwordLabel), password),
+      el('label', { class: 'remember' }, remember, el('span', null, TEXT.passwordRemember)),
+      el('p', { class: 'password-actions' }, submit),
+      status, error);
+    const root = el('details', { class: 'password-signin' }, el('summary', null, TEXT.passwordSummary), form);
+    return { root, form, error, buttons: [submit], open() { root.open = true; } };
+  }
 
   function renderSignIn(container, opts) {
     const o = opts || {};
@@ -324,24 +375,35 @@
     const errorLine = el('p', { class: 'error', role: 'alert', hidden: true });
     let busy = false;
     let buttons = [];
+    let pw = null;
 
-    const setBusy = b => { busy = b; for (const x of buttons) x.disabled = b; };
-    // getToken: () => the ID token (Google's, or a demo one), read inside the promise so a throw shows as an error.
-    function useToken(getToken) {
+    const setBusy = b => {
+      busy = b;
+      for (const x of buttons.concat(pw ? pw.buttons : [])) x.disabled = b;
+    };
+    // run: () => the script's session answer, called inside the promise so a throw shows as an error. lines: where
+    // "Signing in…" and a failure show ({ status, error, onFail? }); by default, under Google's or the demo's buttons.
+    function attempt(run, lines) {
       if (busy) return;
+      const l = lines || { status, error: errorLine };
       setBusy(true);
-      status.textContent = TEXT.signingIn;
+      l.status.textContent = TEXT.signingIn;
       showError(errorLine, null);
-      Promise.resolve().then(() => ctx.api.signIn(getToken())).then(answer => {
+      if (pw) showError(pw.error, null);
+      Promise.resolve().then(run).then(answer => {
         setBusy(false);
-        status.textContent = '';
+        l.status.textContent = '';
         if (typeof o.onSignedIn === 'function') o.onSignedIn(answer);
       }, err => {
         setBusy(false);
-        status.textContent = '';
-        showError(errorLine, err);
+        l.status.textContent = '';
+        showError(l.error, err);
+        if (typeof l.onFail === 'function') l.onFail(err);
       });
     }
+    // getToken: () => the ID token (Google's, or a demo one).
+    const useToken = getToken => attempt(() => ctx.api.signIn(getToken()));
+    pw = passwordForm(ctx, attempt);
 
     if (ctx.demo) {
       const demo = window.OnTimeDemo;
@@ -351,28 +413,40 @@
         onclick: () => useToken(() => demo.idTokenFor(a.email)),
       }, el('span', { class: 'demo-account-name' }, str(a.label || a.name || a.email)),
       a.description ? [' ', el('span', { class: 'demo-account-note' }, str(a.description))] : null));
-      container.replaceChildren(el('p', { class: 'demo-accounts-intro' }, TEXT.pickDemo), el('div', { class: 'demo-accounts' }, buttons), status, errorLine);
+      container.replaceChildren(el('p', { class: 'demo-accounts-intro' }, TEXT.pickDemo), el('div', { class: 'demo-accounts' }, buttons), status, errorLine, pw.root);
       return;
     }
 
     const slot = el('div', { class: 'google-button' });
-    container.replaceChildren(slot, status, errorLine);
-    if (!ctx.signIn) { showError(errorLine, TEXT.noSignIn); return; }
+    container.replaceChildren(slot, status, errorLine, pw.root);
+    // Google's button can't be drawn (its script blocked, or no client ID): the password form is the way in.
+    const googleFailed = err => {
+      status.textContent = '';
+      showError(errorLine, err);
+      if (err && (err.code === 'load' || err.code === 'config')) pw.open();
+    };
+    if (!ctx.signIn) { showError(errorLine, TEXT.noSignIn); pw.open(); return; }
     status.textContent = TEXT.loadingGoogle;
     Promise.resolve().then(() => ctx.signIn.renderButton(slot, {
       text: o.text || 'signin_with',
       onCredential: idToken => useToken(() => idToken),
-      onError: err => { status.textContent = ''; showError(errorLine, err); },
-    })).then(() => { if (!busy) status.textContent = ''; }, err => {
-      status.textContent = '';
-      showError(errorLine, err);
-    });
+      onError: googleFailed,
+    })).then(() => { if (status.textContent === TEXT.loadingGoogle) status.textContent = ''; }, googleFailed);
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Header: the app's mark, the page title (on the class page, a button that opens the class list), then Open sheet,
-  // the sync status, Everyone out (admins) and Sign out. opts: { title, classes, currentClassId, isAdmin, sheetUrl,
-  // sync (show the status line), links: [{ label, href }] }. Returns { root, sync, update(opts) }.
+  // Header: the app's mark, the page title (on the class page, a button that opens the class list), then the sync
+  // status, and the buttons together: Open sheet, Everyone out (admins, and teachers: anyone with a class), the page's
+  // links and Sign out. Each button has a tooltip. opts: { title, classes ([{ classId, name, room, block }]),
+  // currentClassId, isAdmin, isTeacher, sheetUrl, sync (show the status line), links: [{ label, href, tip }] }. Returns
+  // { root, sync, update(opts) }.
+
+  const TIPS = {
+    switchClass: 'Switch to another class, or set up a new one',
+    openSheet: "Open this class's Google Sheet in a new tab: every trip, with each student's totals and late rates",
+    everyoneOut: 'Every student out of class right now, across the school',
+    signOut: 'Sign out of OnTime on this device',
+  };
 
   function sortClasses(classes) {
     return classes.slice().sort((a, b) => str(a.name).localeCompare(str(b.name), undefined, { numeric: true, sensitivity: 'base' }));
@@ -383,6 +457,30 @@
     if (ctx.demo) return el('button', { type: 'button', class: cls, onclick: () => toast(TEXT.demoSheet) }, label);
     if (!SHEET_RE.test(str(url))) return null;
     return el('a', { class: cls, href: str(url), target: '_blank', rel: 'noopener noreferrer' }, label);
+  }
+
+  // A tooltip: a short note under a control, shown on hover (after a moment) or keyboard focus, never on a tap. The note
+  // is an element the control points to (aria-describedby), so screen readers read it too. It sits centred under the
+  // control, or lines up with its left or right edge when centred would run off the screen. Esc hides it.
+  let tipCount = 0;
+  function withTip(control, text) {
+    if (!control || !text) return control;
+    const id = 'tip-' + (++tipCount);
+    control.setAttribute('aria-describedby', id);
+    const tip = el('span', { class: 'tip', role: 'tooltip', id }, str(text));
+    const wrap = el('span', { class: 'tip-wrap' }, control, tip);
+    const place = () => {
+      wrap.classList.remove('tip-off');
+      if (typeof control.getBoundingClientRect !== 'function' || !document.documentElement) return;
+      const r = control.getBoundingClientRect();
+      const half = tip.getBoundingClientRect().width / 2;
+      const mid = r.left + r.width / 2;
+      wrap.classList.toggle('tip-start', mid - half < 8);
+      wrap.classList.toggle('tip-end', mid - half >= 8 && mid + half > document.documentElement.clientWidth - 8);
+    };
+    wrap.addEventListener('mouseenter', place);
+    wrap.addEventListener('focusin', place);
+    return wrap;
   }
 
   function header(ctx, opts) {
@@ -401,13 +499,17 @@
     document.addEventListener('click', e => {
       if (menu && !menu.hidden && !menu.contains(e.target) && !(switchBtn && switchBtn.contains(e.target))) closeMenu(false);
     });
+    // Esc hides a tooltip that's showing, until the pointer or the focus moves to another button.
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') for (const w of root.querySelectorAll('.tip-wrap')) w.classList.add('tip-off');
+    });
 
     function build() {
       const wasOpen = !!(menu && !menu.hidden);
       menu = null;
       switchBtn = null;
       const brand = el('a', { class: 'brand', href: pageUrl(ctx, 'index.html') },
-        el('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }),
+        el('img', { src: 'assets/uas-globe-white.webp', alt: '', width: 36, height: 36 }),
         el('span', { class: 'brand-name' }, str(ctx.config.appName || 'OnTime')));
 
       let title;
@@ -420,9 +522,10 @@
           el('span', { class: 'class-switch-caret', 'aria-hidden': 'true' }, '▾'));
         const list = el('ul', { class: 'class-menu-list' });
         for (const c of sortClasses(o.classes)) {
+          const where = [c.room ? 'Room ' + str(c.room) : '', str(c.block)].filter(Boolean).join(' · ');
           const a = el('a', { href: pageUrl(ctx, 'class.html', { c: c.classId }) },
             el('span', { class: 'class-menu-name' }, str(c.name)),
-            c.room ? [' ', el('span', { class: 'class-menu-room' }, 'Room ' + str(c.room))] : null);
+            where ? [' ', el('span', { class: 'class-menu-room' }, where)] : null);
           if (c.classId === o.currentClassId) a.setAttribute('aria-current', 'page');
           list.append(el('li', null, a));
         }
@@ -440,18 +543,18 @@
         const onEsc = e => { if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); e.stopPropagation(); closeMenu(true); } };
         switchBtn.addEventListener('keydown', onEsc);
         menu.addEventListener('keydown', onEsc);
-        title = el('h1', { class: 'top-title' }, switchBtn);
+        title = el('h1', { class: 'top-title' }, withTip(switchBtn, TIPS.switchClass));
       } else {
         title = el('h1', { class: 'top-title' }, str(o.title || ''));
       }
 
       const actions = el('nav', { class: 'top-actions', 'aria-label': 'Page' });
       addKids(actions, [
-        o.sheetUrl ? sheetLink(ctx, o.sheetUrl, 'Open sheet', 'top-link') : null,
         o.sync ? sync : null,
-        o.isAdmin && ctx.page !== 'admin' ? el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out') : null,
-        (o.links || []).map(l => el('a', { class: 'top-link', href: l.href }, str(l.label))),
-        ctx.api && ctx.api.getSession() ? el('button', { type: 'button', class: 'top-link', onclick: () => signOut(ctx) }, 'Sign out') : null,
+        o.sheetUrl ? withTip(sheetLink(ctx, o.sheetUrl, 'Open sheet', 'top-link'), TIPS.openSheet) : null,
+        (o.isAdmin || o.isTeacher) && ctx.page !== 'admin' ? withTip(el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out'), TIPS.everyoneOut) : null,
+        (o.links || []).map(l => withTip(el('a', { class: 'top-link', href: l.href }, str(l.label)), l.tip)),
+        ctx.api && ctx.api.getSession() ? withTip(el('button', { type: 'button', class: 'top-link', onclick: () => signOut(ctx) }, 'Sign out'), TIPS.signOut) : null,
       ]);
       root.replaceChildren(el('div', { class: 'top-main' }, brand, title), actions);
       if (menu) {

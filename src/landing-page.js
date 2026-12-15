@@ -1,12 +1,14 @@
 // The landing page (index.html). With a session in this browser it goes straight on: to the page that sent the
-// teacher here (?next=), else to their class (the last one used on this device, else the first), else to setting one
-// up. That includes an admin with no classes yet: the setup page's header has Everyone out, and the admin page has
-// Set up a class. Without a session it shows what OnTime does and the sign-in: Google's button, or in the demo a
-// button per made-up account. Right after signing in, a teacher with several classes picks one.
+// teacher here (?next=), else to their class (the one whose block is on now or next today, src/blocks.js; else the
+// last one used on this device; else the first), else to setting one up. That includes an admin with no classes yet:
+// the setup page's header has Everyone out, and the Everyone out page has Set up a class. Without a session it shows
+// what OnTime does and the sign-in: Google's button, or in the demo a button per made-up account. Right after signing
+// in, a teacher with several classes and none on now or next today picks one.
 (function () {
   'use strict';
 
   const UI = window.OnTimeUI;
+  const Blocks = window.OnTimeBlocks;
   const $ = id => document.getElementById(id);
   const dom = {
     status: $('status'), error: $('error'), retryRow: $('retry-row'), retry: $('retry'),
@@ -14,7 +16,7 @@
     intro: $('intro'), signin: $('signin'), setupLink: $('setup-link'), demoReset: $('demo-reset'), sourceLink: $('source-link'),
   };
 
-  if (!UI) {
+  if (!UI || !Blocks) {
     dom.status.textContent = "OnTime didn't load completely. Check the connection, then reload the page.";
     return;
   }
@@ -45,18 +47,23 @@
   const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
 
   // Several classes, just signed in: the last class used on this device first, then the rest by name.
-  function showPicker(classes, isAdmin) {
+  function showPicker(classes) {
     const last = ctx.api.getLastClass();
+    const blocks = Blocks.blocksOf(ctx.config.blocks);
     const ordered = classes.slice().sort(byName).sort((a, b) => (b.classId === last) - (a.classId === last));
-    dom.pickerList.replaceChildren(...ordered.map(c => el('li', null,
-      el('a', { class: 'picker-class', href: UI.pageUrl(ctx, 'class.html', { c: c.classId }) },
-        el('span', { class: 'picker-name' }, String(c.name || '')),
-        c.room ? [' ', el('span', { class: 'picker-room' }, 'Room ' + c.room)] : null,
-        c.classId === last ? [' ', el('span', { class: 'picker-last' }, 'Last used here')] : null))));
+    dom.pickerList.replaceChildren(...ordered.map(c => {
+      const block = Blocks.blockOf(c, blocks);
+      const where = [c.room ? 'Room ' + c.room : '', block ? block.code + ' · ' + block.label : ''].filter(Boolean).join(' · ');
+      return el('li', null,
+        el('a', { class: 'picker-class', href: UI.pageUrl(ctx, 'class.html', { c: c.classId }) },
+          el('span', { class: 'picker-name' }, String(c.name || '')),
+          where ? [' ', el('span', { class: 'picker-room' }, where)] : null,
+          c.classId === last ? [' ', el('span', { class: 'picker-last' }, 'Last used here')] : null));
+    }));
     UI.fill(dom.pickerMore,
       el('a', { href: UI.pageUrl(ctx, 'setup.html') }, 'Set up another class'),
-      isAdmin ? ' · ' : null,
-      isAdmin ? el('a', { href: UI.pageUrl(ctx, 'admin.html') }, 'Everyone out') : null);
+      ' · ',
+      el('a', { href: UI.pageUrl(ctx, 'admin.html') }, 'Everyone out'));
     setStatus('');
     UI.showError(dom.error, null);
     dom.intro.hidden = true;
@@ -69,12 +76,12 @@
   function route(answer, fresh) {
     const a = answer || {};
     const classes = Array.isArray(a.classes) ? a.classes.filter(c => c && c.classId) : [];
-    const isAdmin = !!(a.user && a.user.isAdmin);
     if (next) return go(next);
-    if (fresh && classes.length > 1) return showPicker(classes, isAdmin);
     if (classes.length) {
       const last = ctx.api.getLastClass();
-      const c = classes.find(x => x.classId === last) || classes[0];
+      const meeting = Blocks.classFor(classes, Blocks.blocksOf(ctx.config.blocks), new Date(ctx.api.serverNow()), last);
+      if (!meeting && fresh && classes.length > 1) return showPicker(classes);
+      const c = meeting || classes.find(x => x.classId === last) || classes[0];
       return go(UI.pageUrl(ctx, 'class.html', { c: c.classId }));
     }
     return go(UI.pageUrl(ctx, 'setup.html'));
