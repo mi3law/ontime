@@ -49,6 +49,7 @@ OnTime replaces the paper bathroom sign-out sheet. The teacher taps a student's 
 | X and Y minutes | 7 and 14 minutes, set school-wide in the admin sheet | "Late" must mean the same in every class for the admin totals to compare |
 | Roster entered once | The class sheet's Roster tab stays the roster; edits there reach the app | Students transfer in and out all year |
 | (none) | A demo mode that runs entirely in the browser | Try every page, and test it, before the script is deployed |
+| (none) | Each class has a block (AB, CD, EF or GH), and opening OnTime goes to the class meeting now, or next | Teachers move between sections all day: the right class should be on screen without a tap |
 
 ## Architecture
 
@@ -99,8 +100,8 @@ Owned by the script's account and shared with the admins as Editors, so they can
 1. **Signed out now** (first tab). One row per student out of class right now, school-wide. The script adds the row at sign-out and removes it at sign-in.
    Columns: Student · Student email · Teacher · Class · Room · Out at · Minutes out · Status · Class sheet (link) · Event ID · Class ID (the last two grey, for the script).
    Minutes out and Status are formulas (`NOW()` minus Out at, and the thresholds in Settings). The sheet recalculates every minute, so the tab stays current with nobody touching it. Rows turn orange for Late and red for Very late, as in the app.
-2. **Classrooms.** One row per class: Teacher · Teacher email · Class · Room · Sheet (link) · Students · Class days · Sign-outs · Late (unexcused) · Very late (unexcused) · Late excused · Out now · Last sign-out · Created · Class ID (grey).
-   The script updates a class's row after each sign-in in that class; Out now is a formula over Signed out now. This tab is also the script's list of classes, found by Class ID: sorting it is fine, but deleting a row removes that class from OnTime.
+2. **Classrooms.** One row per class: Teacher · Teacher email · Class · Room · Sheet (link) · Students · Class days · Sign-outs · Late (unexcused) · Very late (unexcused) · Late excused · Out now · Last sign-out · Created · Class ID · Sheet ID (both grey) · Block.
+   The script updates a class's row after each sign-in in that class; Out now is a formula over Signed out now. This tab is also the script's list of classes, found by Class ID: sorting it is fine, but deleting a row removes that class from OnTime. Block comes last so that a tab made before it keeps every other column where it was; the script writes its header the first time it adds a class to such a tab. An admin may type or change a block here (letters and digits; "cd" or "C/D" reads as CD), for example for a class set up before blocks.
 3. **Admins.** One email per row (column A), with an optional note (column B). Everyone listed here can open the admin page. `setup()` fills it in from the `INITIAL_ADMINS` script property (the author's school and personal accounts), so no email address is ever written into the code. To add or remove an admin, edit this tab.
 4. **Settings.** Late after (minutes, 7) · Very late after (minutes, 14) · Close-out time (17:00). A grey In use column shows the thresholds in force: the typed values when they make sense (numbers above 0, Very late above Late), else 7 and 14. The Status formulas read it, so the sheet and the pages always agree.
 
@@ -156,7 +157,7 @@ Four small HTML pages share `config.js`, `styles.css` and the session.
 
 ### Landing page (`index.html`)
 
-- With a session in the browser, it goes straight to the class page, or to setup for someone with no classes yet, admins included.
+- With a session in the browser, it goes straight to the class page (the class whose block is on now or next today, else the last one used on that device), or to setup for someone with no classes yet, admins included.
 - Otherwise it shows the name, one line ("Bathroom passes that keep their own time") and four points:
   - One tap to sign a student out, one to sign them back in. OnTime keeps the time.
   - Live timers: a student out too long turns orange, then red.
@@ -169,14 +170,14 @@ Four small HTML pages share `config.js`, `styles.css` and the session.
 
 Signing in has no page of its own: the Google button appears on the landing page and on setup. After sign-in:
 
-- A teacher with one class goes to it. With several, they get the class picker (the last class used on that device comes first). With none, setup, admins included (the pilot teacher is an admin).
+- A teacher with one class goes to it. With several, they go to the class whose block is on now, or, between blocks, to the next of their classes today (see [Blocks](#blocks)). After their last class of the day they get the class picker (the last class used on that device comes first). With none, setup, admins included (the pilot teacher is an admin).
 - An admin also gets an "Everyone out" link in the header.
 - Errors are in plain words, reusing CensorSearch's sign-in messages: pop-up blocked, sign-in cancelled, not a school account, the school's settings don't allow the app, OnTime can't be reached.
 
 ### Class setup (`setup.html`)
 
 1. **Sign in**, if not already signed in.
-2. **Class.** Class name (required, for example "English 10, Period 3"), room (optional, shown to admins), and your name as students know it (filled in from Google, for example "Ms. Rivera"). The email is shown but can't be changed.
+2. **Class.** Class name (required, for example "English 10, Period 3"), block (required: one of four large radio buttons, each with its times, none chosen at first), room (optional, shown to admins), and your name as students know it (filled in from Google, for example "Ms. Rivera"). The email is shown but can't be changed.
 3. **Roster.** One box to paste into from a spreadsheet, the school's student information system or an email list. One student per line, as any of:
    - `Name<Tab>Email` or `Email<Tab>Name` (copied from Sheets or Excel)
    - `Last, First<Tab>Email`, which becomes "First Last"
@@ -184,6 +185,23 @@ Signing in has no page of its own: the Google button appears on the landing page
 
    A header row (any line with "email" but no email address) is skipped. A preview table below updates as you type, with each student and a ✓, or what's wrong: no email, not an email, no name, or a duplicate. A student whose email domain differs from the rest gets a warning but stays in. "28 students ready." Create works once at least one row is valid. Rows with problems are listed and left out: fix them in the box, or later in the Roster tab.
 4. **Create.** The script creates the sheet, shares it with the teacher (Google emails them the link, unless the teacher is the script's own account), adds it to the admin Classrooms tab and answers. The page then opens the class. Building 30 student tabs takes 10 to 30 seconds, so the page shows "Creating your class sheet…" and Create can't be pressed twice. Each attempt carries its own ID, so trying again after a dropped connection opens the class already made instead of making a second one.
+
+### Blocks
+
+The school day has four blocks, set in `config.js` (24-hour times on the school's clock):
+
+| Block | Times |
+| --- | --- |
+| AB | 7:30–9:00 am |
+| CD | 9:07–10:40 am |
+| EF | 11:17 am–12:50 pm |
+| GH | 12:57–2:30 pm |
+
+- A teacher gives each class its block at setup. The script keeps it in the Classrooms tab's Block column and returns it with the class.
+- When OnTime opens without a class in the address (the landing page, or `class.html` on its own), it goes to the teacher's class in the first block of the day that isn't over yet and has one of their classes: the block in session, or the next. A block is over at its end time (9:00 for AB). So at 7:45 a teacher free in AB goes to their CD class, and at 10:45 to their EF class (a student still out from CD shows under "Still out from"). With two classes in that block, it's the one last used on that device, else the first by name.
+- After their last class of the day, or with no class given a block, OnTime does as before: the last class used on that device, or the picker right after signing in.
+- The time is the device's own time of day, the clock on the classroom wall. A page already open on a class stays on it when the block changes: switching under a teacher mid-tap would be worse than one tap on the class name.
+- With no blocks in `config.js`, the setup page doesn't ask and nothing above changes. Changing the blocks means editing `config.js`; the script keeps whatever code the page sends (up to 10 letters or digits), so it needs no new version.
 
 ### Class page (`class.html`, the teacher's home)
 
@@ -223,7 +241,7 @@ Every call is a POST to the script's `/exec` address with a `text/plain` body of
 | --- | --- | --- |
 | `session {idToken}` | anyone with a school account | Checks the ID token; returns a session, the user (name, email, whether they're an admin), their classes and the thresholds |
 | `me {}` | anyone signed in | The same user, classes and thresholds, for a page that already has a session |
-| `createClass {requestId, name, room, teacherName, students}` | anyone signed in | Creates and shares the class sheet and registers it; returns the class. A repeat with the same `requestId` returns the same class (or `busy` while it's still being built) |
+| `createClass {requestId, name, room, block, teacherName, students}` | anyone signed in | Creates and shares the class sheet and registers it; returns the class. `block` is optional: a code such as "CD" (letters and digits, up to 10, kept in capitals). A repeat with the same `requestId` returns the same class (or `busy` while it's still being built) |
 | `getClass {classId}` | the class's teacher | Returns the roster, the open trips (this class and the teacher's others), the thresholds and the server time. Adds today to Days, and brings Summary and the student tabs up to date with the Roster (at most 200 students; at most 5 new student tabs per call, so the lock stays short and the rest follow on the next refresh) |
 | `tripOut {classId, eventId, email, at}` | the class's teacher | Adds the trip to the Log and to Signed out now |
 | `tripIn {classId, eventId, at}` | the class's teacher | Fills in In, Minutes and Result, removes the row from Signed out now, updates the class's Classrooms row; returns the result |
@@ -281,12 +299,13 @@ index.html           landing page and sign-in
 setup.html           set up a class
 class.html           sign out and sign in (the teacher's home)
 admin.html           everyone out now (admins)
-config.js            client ID, script address, school name (all public)
+config.js            client ID, script address, school name, the day's blocks (all public)
 styles.css
 src/signin.js        Google Identity Services, ID token only
 src/api.js           script calls, session, outbox and retries, demo transport
 src/roster.js        the roster paste parser and name search
 src/timing.js        status, result and timer display
+src/blocks.js        the day's blocks, and which class opens when
 src/class-state.js   open trips with unsent changes applied
 src/ui.js            shared page start-up, header, toasts
 src/landing-page.js, src/setup-page.js, src/class-page.js, src/admin-page.js
@@ -301,6 +320,7 @@ PRD.md, README.md
 - Tests (`npm test`, also on GitHub Actions):
   - the roster parser, for each format above, junk lines and duplicates
   - the timing rules at their edges (6:59, 7:00, 13:59, 14:00), and `timing.js` and `Code.js` agreeing
+  - which class opens at each time of day, at the blocks' edges, and the setup page asking for a block
   - the outbox's order, retries and duplicate protection
   - `Code.js` against the Google stand-in: setup, sign-in (good, wrong client, unverified, wrong domain, expired, forged session), a whole trip, retries, undo, close-out, roster changes, and who may call what
 
@@ -332,6 +352,7 @@ Made 15 December 2026:
 4. **OAuth client:** reuse CensorSearch's for now; OnTime gets its own later.
 5. **Who may set up a class:** any school account, for now. Students share the domain, but that's accepted for the pilot.
 6. **Approval:** none needed for the pilot in the author's own classes. OnTime goes to the administration once it's been used and tested.
+7. **Blocks:** every class is in one of four blocks (AB, CD, EF, GH). The setup page asks for it, and opening OnTime goes to the class meeting now, or next.
 
 ## Still open
 

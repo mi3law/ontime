@@ -16,6 +16,7 @@
   const Roster = window.OnTimeRoster;
   const Api = window.OnTimeApi;
   const ClassState = window.OnTimeClassState;
+  const Blocks = window.OnTimeBlocks;
   const $ = id => document.getElementById(id);
   const dom = {
     top: $('top'), status: $('status'),
@@ -28,7 +29,7 @@
     lateComment: $('late-comment'), lateUndo: $('late-undo'), lateDone: $('late-done'),
   };
 
-  if (!UI || !Timing || !Roster || !Api || !ClassState) {
+  if (!UI || !Timing || !Roster || !Api || !ClassState || !Blocks) {
     dom.status.textContent = "OnTime didn't load completely. Check the connection, then reload the page.";
     return;
   }
@@ -265,12 +266,14 @@
     else loadMe();
   }
 
-  // No class in the address: open the last one used here, else the first. None at all: setting one up, admins too
-  // (the setup page's header has Everyone out for them).
+  // No class in the address: open the one whose block is on now or next today (src/blocks.js), else the last one used
+  // here, else the first. None at all: setting one up, admins too (the setup page's header has Everyone out for them).
   function pickClass() {
     const classes = state.classes || [];
     const last = state.api.getLastClass();
-    const c = classes.find(x => x.classId === last) || classes[0];
+    const blocks = Blocks.blocksOf(state.ctx.config.blocks);
+    const c = Blocks.classFor(classes, blocks, new Date(state.api.serverNow()), last)
+      || classes.find(x => x.classId === last) || classes[0];
     if (c) location.replace(UI.pageUrl(state.ctx, 'class.html', { c: c.classId }));
     else location.replace(UI.pageUrl(state.ctx, 'setup.html'));
   }
@@ -332,7 +335,7 @@
     const classes = state.classes || (info ? [info] : null);
     const opts = {
       title: info ? str(info.name) : '',
-      classes: classes ? classes.map(c => ({ classId: c.classId, name: c.name, room: c.room })) : null,
+      classes: classes ? classes.map(c => ({ classId: c.classId, name: c.name, room: c.room, block: Blocks.codeOf(c.block) })) : null,
       currentClassId: state.classId,
       isAdmin: state.isAdmin,
       sheetUrl: info ? str(info.sheetUrl) : '',

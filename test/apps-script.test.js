@@ -36,7 +36,7 @@ const COLOUR = { outFill: '#dcf3e4', lateText: '#7a3e00', lateFill: '#fde4c8', l
 
 const HEADERS = {
   signedOut: ['Student', 'Student email', 'Teacher', 'Class', 'Room', 'Out at', 'Minutes out', 'Status', 'Class sheet', 'Event ID', 'Class ID'],
-  classrooms: ['Teacher', 'Teacher email', 'Class', 'Room', 'Sheet', 'Students', 'Class days', 'Sign-outs', 'Late (unexcused)', 'Very late (unexcused)', 'Late excused', 'Out now', 'Last sign-out', 'Created', 'Class ID', 'Sheet ID'],
+  classrooms: ['Teacher', 'Teacher email', 'Class', 'Room', 'Sheet', 'Students', 'Class days', 'Sign-outs', 'Late (unexcused)', 'Very late (unexcused)', 'Late excused', 'Out now', 'Last sign-out', 'Created', 'Class ID', 'Sheet ID', 'Block'],
   admins: ['Email', 'Note'],
   summary: ['Name', 'Email', 'Days since last sign-out', 'Sign-outs', 'Late (unexcused)', 'Very late (unexcused)', 'Late excused', 'Sign-outs per class day', 'Late unexcused %', 'Very late unexcused %'],
   log: ['Date', 'Student', 'Email', 'Out', 'In', 'Minutes', 'Result', 'Excused', 'Comment', 'Event ID'],
@@ -75,7 +75,7 @@ const STUDENTS = [
 ];
 const TRIP_KEYS = ['classId', 'className', 'email', 'eventId', 'name', 'outAt'];
 const CLOSED_KEYS = [...TRIP_KEYS, 'comment', 'excused', 'inAt', 'minutes', 'result'].sort();
-const CLASS_KEYS = ['classId', 'created', 'name', 'room', 'sheetUrl', 'studentCount', 'teacherEmail', 'teacherName'];
+const CLASS_KEYS = ['block', 'classId', 'created', 'name', 'room', 'sheetUrl', 'studentCount', 'teacherEmail', 'teacherName'];
 
 // ------------------------------------------------------------------------------------------------
 // Helpers
@@ -997,6 +997,40 @@ t('createClass: the Classrooms row has the class, its links, zero stats and both
   for (const a1 of [`O${r}`, `P${r}`]) assert.equal(cell(b, adminId(b), 'Classrooms', a1).fontColor, COLOUR.grey, a1);
 });
 
+t('createClass keeps the class block: in Classrooms (column Q), in the class it answers and in me', () => {
+  const b = loadBackend();
+  const token = teacher(b);
+  const { cls } = newClass(b, token, { block: 'CD' });
+  assert.equal(cls.block, 'CD');
+  const { r, row } = classroomsRow(b, cls.classId);
+  assert.equal(row[16], 'CD');
+  assert.equal(cell(b, adminId(b), 'Classrooms', `Q${r}`).formula, '', 'the block is text');
+  assert.deepEqual(ok(b, call(b, token, 'me')).classes.map(c => c.block), ['CD']);
+  // Kept as the code, however it's written; none is fine too.
+  assert.equal(newClass(b, token, { block: ' c/d ' }).cls.block, 'CD');
+  for (const none of [undefined, null, '']) assert.equal(newClass(b, token, { block: none }).cls.block, '', String(none));
+  const base = { name: 'English 10', room: '204', teacherName: 'Ms. Teacher', students: STUDENTS };
+  for (const bad of ['B'.repeat(11), '//', 42, true, {}]) {
+    fails(call(b, token, 'createClass', { ...base, block: bad }), 'bad-request', 'The block can be up to 10 letters or digits, for example CD.');
+  }
+  assert.equal(dataRows(b, adminId(b), 'Classrooms').length, 5, 'a bad block makes nothing');
+});
+
+t('a block typed into Classrooms by hand reaches the pages; a Classrooms tab from before Block gets its header', () => {
+  const b = loadBackend();
+  const token = teacher(b);
+  const sheet = tab(b, adminId(b), 'Classrooms');
+  sheet.getRange('Q1').setValue('');   // made before the Block column existed
+  const { cls } = newClass(b, token);
+  assert.equal(rows(b, adminId(b), 'Classrooms')[0][16], 'Block');
+  assert.equal(cell(b, adminId(b), 'Classrooms', 'Q1').fontWeight, 'bold');
+  const { r } = classroomsRow(b, cls.classId);
+  for (const [typed, block] of [['ef', 'EF'], ['G/H', 'GH'], ['', ''], ['Lunch duty block', '']]) {
+    sheet.getRange(`Q${r}`).setValue(typed);
+    assert.equal(ok(b, call(b, token, 'me')).classes[0].block, block, JSON.stringify(typed));
+  }
+});
+
 t("createClass without a room, and for the script's own account (no sharing needed)", () => {
   const b = loadBackend();
   const token = teacher(b, 'owner@school.test', 'Owner Teacher');
@@ -1092,13 +1126,15 @@ t("a sheet built while the lock was busy isn't lost: the retry registers it inst
   const waits = [];
   let n = 0;
   lock.tryLock = ms => { waits.push(ms); n++; return n === 2 ? false : tryLock(ms); };   // busy only when registering
-  fails(call(b, token, 'createClass', setupBody('setup-attempt-0001')), 'busy');
+  fails(call(b, token, 'createClass', setupBody('setup-attempt-0001', { block: 'AB' })), 'busy');
   assert.deepEqual(waits, [15000, 30000], 'registering a built sheet waits 30 seconds for the lock, not 15');
   assert.equal(classSheets(b).length, 1);
   assert.equal(dataRows(b, adminId(b), 'Classrooms').length, 0);
-  const r = ok(b, call(b, token, 'createClass', setupBody('setup-attempt-0001', { name: 'Edited meanwhile' })));
+  const r = ok(b, call(b, token, 'createClass', setupBody('setup-attempt-0001', { name: 'Edited meanwhile', block: 'GH' })));
   assert.equal(classSheets(b).length, 1, 'no second sheet');
   assert.equal(r.class.name, 'English 10, Period 3', 'the class as it was built');
+  assert.equal(r.class.block, 'AB', 'with the block it was built with');
+  assert.equal(classroomsRow(b, r.class.classId).row[16], 'AB');
   assert.equal(r.class.sheetUrl, classSheets(b)[0].url);
   assert.deepEqual(ok(b, call(b, token, 'me')).classes, [r.class]);
   lock.tryLock = tryLock;

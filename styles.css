@@ -666,6 +666,27 @@ legend.step-title + * { clear: both; }
 .field input.short { max-width: 10rem; }
 .field input:focus, .field textarea:focus { border-color: var(--accent); }
 .field [aria-invalid="true"] { border-color: #b91c1c; }
+/* The block: radio buttons as large targets, the code over its times; two across on a phone, four on a laptop */
+.choices { min-width: 0; padding: 0; border: 0; }
+.choices > legend { margin: 0 0 6px; padding: 0; font-weight: 600; }
+.choice-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 8px; margin: 0 0 6px; }
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.choice-code { display: block; font-weight: 700; }
+.choice-time { display: block; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.choice:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.choice:has(input[aria-invalid="true"]) { border-color: #b91c1c; }
 #roster-text { min-height: 180px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9375rem; resize: vertical; }
 .formats { margin: 0 0 6px; padding-left: 1.25rem; }
 .signed-in { margin: 0 0 8px; overflow-wrap: anywhere; }

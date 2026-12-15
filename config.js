@@ -12,6 +12,14 @@ window.ONTIME_CONFIG = {
   // The Apps Script web app's /exec address. Empty: the pages run in demo mode, entirely in the browser.
   // Deploying the script and getting this address: apps-script/README.md.
   scriptUrl: '',
+  // The school day's blocks, in 24-hour times on the school's clock. A teacher picks one when setting up a class, and
+  // OnTime then opens that class by itself while it meets (or next, until then). Codes are letters or digits, up to 10.
+  blocks: [
+    { code: 'AB', start: '7:30', end: '9:00' },
+    { code: 'CD', start: '9:07', end: '10:40' },
+    { code: 'EF', start: '11:17', end: '12:50' },
+    { code: 'GH', start: '12:57', end: '14:30' },
+  ],
   // Where the source code lives; linked in the footer.
   repoUrl: 'https://github.com/mi3law/ontime',
 };

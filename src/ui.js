@@ -371,8 +371,9 @@
 
   // ---------------------------------------------------------------------------------------------
   // Header: the app's mark, the page title (on the class page, a button that opens the class list), then Open sheet,
-  // the sync status, Everyone out (admins) and Sign out. opts: { title, classes, currentClassId, isAdmin, sheetUrl,
-  // sync (show the status line), links: [{ label, href }] }. Returns { root, sync, update(opts) }.
+  // the sync status, Everyone out (admins) and Sign out. opts: { title, classes ([{ classId, name, room, block }]),
+  // currentClassId, isAdmin, sheetUrl, sync (show the status line), links: [{ label, href }] }. Returns
+  // { root, sync, update(opts) }.
 
   function sortClasses(classes) {
     return classes.slice().sort((a, b) => str(a.name).localeCompare(str(b.name), undefined, { numeric: true, sensitivity: 'base' }));
@@ -420,9 +421,10 @@
           el('span', { class: 'class-switch-caret', 'aria-hidden': 'true' }, '▾'));
         const list = el('ul', { class: 'class-menu-list' });
         for (const c of sortClasses(o.classes)) {
+          const where = [c.room ? 'Room ' + str(c.room) : '', str(c.block)].filter(Boolean).join(' · ');
           const a = el('a', { href: pageUrl(ctx, 'class.html', { c: c.classId }) },
             el('span', { class: 'class-menu-name' }, str(c.name)),
-            c.room ? [' ', el('span', { class: 'class-menu-room' }, 'Room ' + str(c.room))] : null);
+            where ? [' ', el('span', { class: 'class-menu-room' }, where)] : null);
           if (c.classId === o.currentClassId) a.setAttribute('aria-current', 'page');
           list.append(el('li', null, a));
         }

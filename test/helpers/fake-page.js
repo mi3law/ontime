@@ -291,7 +291,7 @@ function fakeScript(clock) {
     clock,
     users: new Map(),        // email → { name, isAdmin }
     sessions: new Map(),     // token → email
-    classes: [],             // { classId, name, room, teacherName, teacherEmail, roster, created }
+    classes: [],             // { classId, name, room, block, teacherName, teacherEmail, roster, created }
     trips: new Map(),        // eventId → { eventId, classId, email, name, outAt, inAt, result }
     built: new Map(),        // requestId → classId
     calls: [],               // every request body, in order
@@ -301,7 +301,8 @@ function fakeScript(clock) {
   const ok = extra => Object.assign({ ok: true }, extra, { serverTime: iso(clock.now) });
   const fail = (code, error) => ({ ok: false, code, error, serverTime: iso(clock.now) });
   const info = c => ({ classId: c.classId, name: c.name, room: c.room, teacherName: c.teacherName, teacherEmail: c.teacherEmail,
-    sheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-' + c.classId + '/edit', studentCount: c.roster.length, created: c.created });
+    sheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-' + c.classId + '/edit', studentCount: c.roster.length, created: c.created,
+    block: c.block || '' });
   const open = t => ({ eventId: t.eventId, classId: t.classId, className: s.classes.find(c => c.classId === t.classId).name, name: t.name, email: t.email, outAt: t.outAt });
   const home = email => {
     const u = s.users.get(email);
@@ -373,7 +374,7 @@ function fakeScript(clock) {
       case 'createClass': {
         const id = body.requestId;
         if (id && s.built.has(id)) return ok({ class: info(s.classes.find(c => c.classId === s.built.get(id))) });
-        const c = s.addClass(email, { name: body.name, room: body.room, teacherName: body.teacherName, roster: body.students, created: iso(clock.now) });
+        const c = s.addClass(email, { name: body.name, room: body.room, block: body.block || '', teacherName: body.teacherName, roster: body.students, created: iso(clock.now) });
         if (id) s.built.set(id, c.classId);
         return ok({ class: info(c) });
       }
@@ -407,7 +408,7 @@ function fakeScript(clock) {
 // Opening a page
 
 // file: 'class.html' etc. o: { search, script, session (an email), storage, fine (a laptop: mouse and keyboard),
-// lastClass, confirm (answers window.confirm), locks (Web Locks for navigator.locks) }.
+// lastClass, confirm (answers window.confirm), locks (Web Locks for navigator.locks), config (added to config.js's) }.
 async function openPage(file, o = {}) {
   const clock = o.clock || { now: T0 };
   const timers = fakeTimers(clock);
@@ -430,7 +431,7 @@ async function openPage(file, o = {}) {
     location: { search, href: 'https://teacher.example/ontime/' + file + search, replace: url => { replaced.push(url); } },
     localStorage: storage,
     navigator: { onLine: true, locks: o.locks },
-    ONTIME_CONFIG: { appName: 'OnTime', schoolName: 'Test School', googleClientId: CLIENT_ID, scriptUrl: SCRIPT_URL, repoUrl: 'https://example.com/ontime' },
+    ONTIME_CONFIG: Object.assign({ appName: 'OnTime', schoolName: 'Test School', googleClientId: CLIENT_ID, scriptUrl: SCRIPT_URL, repoUrl: 'https://example.com/ontime' }, o.config),
     matchMedia: q => ({ matches: !!o.fine && /pointer:\s*fine/.test(q) }),
     confirm: m => { confirms.push(m); return o.confirm === undefined ? true : !!o.confirm; },
     fetch: script.fetch,
