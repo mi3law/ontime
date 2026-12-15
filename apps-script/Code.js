@@ -3,7 +3,7 @@
  *
  * It is the only thing that reads or writes OnTime's sheets. It runs as the account that deployed it ("Execute as:
  * Me"), answers anyone ("Who has access: Anyone"), and checks every request's sign-in itself: a Google ID token once,
- * at sign-in (checked with Google), or an OnTime password from the private Passwords sheet, then its own signed session
+ * at sign-in (checked with Google), or an OnTime password from the private Staff sheet, then its own signed session
  * token, valid 12 hours (30 days for a password sign-in that asked to be kept). Every write happens under one
  * script lock, so two teachers tapping at the same moment can't overwrite each other's rows. Each sign-out carries an
  * ID made on the teacher's device, so a retried request never logs a trip twice.
@@ -15,7 +15,8 @@
  * out of class right now school-wide; admins, listed in the Admins tab, see everything, the admin sheet included (the
  * folder is shared with them). Students see nothing.
  * And one sheet outside that folder, shared with no one, so no admin can read it:
- *   OnTime Passwords (keep private)   one row per teacher who may sign in with a password instead of Google
+ *   OnTime Staff (keep private)   one row per staff member who may set up classes (admins may too), each with an
+ *                                 optional OnTime password for signing in without Google
  * (Protecting a tab of the admin sheet wouldn't do: protection stops edits, but every admin could still read it.)
  *
  * Script properties (Project Settings > Script properties); no address, email or secret is written in this file:
@@ -24,7 +25,8 @@
  *   INITIAL_ADMINS     optional. Emails separated by commas or spaces; setup() copies them into the Admins tab.
  *   SESSION_SECRET     made by setup(). Signs session tokens; changing it signs everyone out.
  *   FOLDER_ID, CLASSES_FOLDER_ID, ADMIN_SHEET_ID   made by setup(): the OnTime folder, its Classes folder, the admin sheet.
- *   PASSWORDS_SHEET_ID   made by setup(): the private Passwords sheet.
+ *   STAFF_SHEET_ID   made by setup(): the private Staff sheet. (Version 0.2.0 called it PASSWORDS_SHEET_ID: it's still
+ *     read, and setup() moves it to STAFF_SHEET_ID.)
  *   undoneIn:<event id>   kept for a while after a sign-in is undone, so a retried undo can't delete the trip.
  *   createClass:<request id>   what became of one attempt to set up a class, so a retry never builds a second sheet.
  *     closeOut() clears both kinds after a day.
@@ -40,7 +42,7 @@
  * Apps Script methods this file calls (dev/google-mock.js implements these; keep the list current):
  *   SpreadsheetApp: create, openById, flush, newConditionalFormatRule, RecalculationInterval.MINUTE
  *     ConditionalFormatRuleBuilder: whenFormulaSatisfied, setBackground, setFontColor, setRanges, build
- *     Spreadsheet: getId, getUrl, getSheets, getSheetByName, insertSheet, setSpreadsheetTimeZone,
+ *     Spreadsheet: getId, getUrl, getName, rename, getSheets, getSheetByName, insertSheet, setSpreadsheetTimeZone,
  *       setRecalculationInterval
  *     Sheet: getName, setName, getRange, getLastRow, getMaxRows, appendRow, deleteRow, insertRowsAfter,
  *       setFrozenRows, setColumnWidth, setColumnWidths, setConditionalFormatRules, protect
@@ -65,14 +67,14 @@
  */
 
 const APP_NAME = 'OnTime';
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.3.0';
 
 const DEFAULT_LATE_MINUTES = 7;
 const DEFAULT_VERY_LATE_MINUTES = 14;
 const DEFAULT_CLOSE_OUT = '17:00';
 const SESSION_MS = 43200000;            // a session lasts 12 hours
 const REMEMBER_MS = 2592000000;         // … or 30 days: a password sign-in that ticked "Keep me signed in"
-const PASSWORD_MIN = 8;                 // shorter passwords in the Passwords sheet don't work (setup says which)
+const PASSWORD_MIN = 8;                 // shorter passwords in the Staff sheet don't work (setup says which)
 const PASSWORD_MAX = 200;
 const PASSWORD_TRIES = 5;               // the 5th wrong password for one email in 10 minutes locks that email's
 const PASSWORD_LOCK_MS = 600000;        // password sign-in for 10 minutes (Google sign-in still works)
@@ -115,9 +117,9 @@ const CLASSROOMS_HEADERS = ['Teacher', 'Teacher email', 'Class', 'Room', 'Sheet'
   'Block'];
 const CLASSROOMS_BLOCK_COL = 17;   // Q: last, so a Classrooms tab made before it existed keeps every other column
 const ADMINS_HEADERS = ['Email', 'Note'];
-const PASSWORDS_SHEET_NAME = 'OnTime Passwords (keep private)';
-const TAB_PASSWORDS = 'Passwords';
-const PASSWORDS_HEADERS = ['Email', 'Password', 'Name', 'Note'];
+const STAFF_SHEET_NAME = 'OnTime Staff (keep private)';
+const TAB_STAFF = 'Staff';
+const STAFF_HEADERS = ['Email', 'Password (optional)', 'Name', 'Note'];
 const SUMMARY_HEADERS = ['Name', 'Email', 'Days since last sign-out', 'Sign-outs', 'Late (unexcused)',
   'Very late (unexcused)', 'Late excused', 'Sign-outs per class day', 'Late unexcused %', 'Very late unexcused %'];
 const LOG_HEADERS = ['Date', 'Student', 'Email', 'Out', 'In', 'Minutes', 'Result', 'Excused', 'Comment', 'Event ID'];
@@ -127,10 +129,12 @@ const STUDENT_TRIP_HEADERS = ['Date', 'Out', 'In', 'Minutes', 'Result', 'Excused
 
 const ROSTER_NOTE = 'Add or remove students here. OnTime picks up changes the next time the class opens.';
 const SETTINGS_NOTE = 'Change these and OnTime uses the new values on the next sign-in. Write the close-out time like 17:00 or 5:00 PM.';
-const PASSWORDS_NOTE = 'One row per teacher who may sign in with a password instead of Google, for example on a phone ' +
-  "that isn't signed in to their school account. Password: at least 8 characters, and not one they use anywhere else. " +
-  'Name: optional, shown in OnTime. Changing or deleting a row signs that teacher out of every device that used the ' +
-  "password. Keep this sheet private: don't share it, and don't move it into the OnTime folder, which every admin can open.";
+const STAFF_NOTE = 'One row per staff member who may set up classes in OnTime (admins, on the Admins tab of the ' +
+  'OnTime Admin sheet, may too). Password: optional, for signing in without Google, for example on a phone that ' +
+  "isn't signed in to their school account: at least 8 characters, and not one they use anywhere else. Leave it blank " +
+  'for Google sign-in only. Name: optional, shown in OnTime. Changing a password, or deleting the row, signs that ' +
+  "teacher out of every device that used the password. Keep this sheet private: don't share it, and don't move it " +
+  'into the OnTime folder, which every admin can open.';
 const SUMMARY_PROTECTION = 'OnTime keeps this tab up to date';
 const AUTO_CLOSED = 'Not signed back in (closed automatically)';
 
@@ -166,7 +170,8 @@ const MSG = {
   passwordWrong: "That email and password don't match. If you don't have an OnTime password, ask an OnTime admin " +
     'for one, or sign in with Google.',
   passwordChanged: 'Your OnTime password was changed or removed. Sign in again.',
-  noPasswordsSheet: "OnTime can't open its passwords sheet. Sign in with Google, or ask an OnTime admin to run setup.",
+  noStaffSheet: "OnTime can't open its staff sheet. Sign in with Google, or ask an OnTime admin to run setup.",
+  notStaff: "Only staff on OnTime's staff list can set up classes. Ask an OnTime admin to add you to it.",
   noClassId: 'The request has no class.',
   noClass: "OnTime can't find this class. It may have been removed from the admin sheet.",
   otherTeacher: 'This class belongs to another teacher.',
@@ -402,7 +407,7 @@ function looksLikeIdToken_(idToken, clientId) {
 }
 
 /**
- * Signs in with an email and an OnTime password from the private Passwords sheet, for a device that isn't signed in to
+ * Signs in with an email and an OnTime password from the private Staff sheet, for a device that isn't signed in to
  * the school's Google account. The same session as a Google sign-in, except that it carries a mark of the password, so
  * changing or deleting the teacher's row ends it on every device (signedInUser_ checks), and that remember: true keeps
  * it for 30 days instead of 12 hours. Five wrong passwords for one email in 10 minutes lock that email's password
@@ -415,7 +420,8 @@ function passwordSession_(req, body) {
   const email = normEmail_(body.email);
   const typed = typeof body.password === 'string' ? body.password.trim() : '';
   if (!isEmail_(email) || !typed || typed.length > PASSWORD_MAX) throw fail_('auth', MSG.passwordWrong);
-  const entries = passwords_(req);
+  const list = staff_(req);
+  const entries = list ? list.passwords : null;
   if (!entries || !Object.keys(entries).length) throw fail_('auth', MSG.passwordsOff);
   const entry = entries[email] || null;
 
@@ -470,35 +476,43 @@ function passwordMark_(email, password, secret) {
 }
 
 /**
- * The Passwords sheet's working entries by email ({ password, name }), or null when there is no Passwords sheet yet
- * (setup makes it). Read once per request.
+ * The Staff sheet's working rows, or null when there is no Staff sheet yet (setup makes it): staff, by email
+ * ({ name }), everyone who may set up classes besides the admins; and passwords, by email ({ password, name }), the
+ * staff with a working OnTime password. Read once per request.
  */
-function passwords_(req) {
-  if (req.memo.passwords === undefined) {
-    const id = prop_(req, 'PASSWORDS_SHEET_ID');
-    let entries = null;
+function staff_(req) {
+  if (req.memo.staff === undefined) {
+    const id = staffSheetId_(req);
+    let list = null;
     if (id) {
       let ss;
       try {
         ss = openSs_(req, id);
       } catch (err) {
-        console.error('OnTime could not open the passwords sheet: ' + (err && err.message ? err.message : err));
-        throw fail_('server', MSG.noPasswordsSheet);
+        console.error('OnTime could not open the staff sheet: ' + (err && err.message ? err.message : err));
+        throw fail_('server', MSG.noStaffSheet);
       }
-      entries = readPasswords_(ss, allowedDomain_(req)).entries;
+      list = readStaff_(ss, allowedDomain_(req));
     }
-    req.memo.passwords = entries;
+    req.memo.staff = list;
   }
-  return req.memo.passwords;
+  return req.memo.staff;
+}
+
+/** STAFF_SHEET_ID, or PASSWORDS_SHEET_ID from version 0.2.0 until setup has run again. */
+function staffSheetId_(req) {
+  return prop_(req, 'STAFF_SHEET_ID') || prop_(req, 'PASSWORDS_SHEET_ID');
 }
 
 /**
- * The rows of the passwords sheet's first tab (found by position, so renaming it changes nothing) that work: a valid
- * email, from the school's domain when ALLOWED_DOMAIN is set, and a password of 8 to 200 characters. The first row for
- * an email counts. Also answers what was left out, for setup to report.
+ * The rows of the staff sheet's first tab (found by position, so renaming it changes nothing) that work: a valid
+ * email, from the school's domain when ALLOWED_DOMAIN is set. The first row for an email counts. A password is
+ * optional; one shorter than 8 characters (or longer than 200) doesn't work, but its row still counts as staff. Also
+ * answers what was left out, for setup to report.
  */
-function readPasswords_(ss, domain) {
-  const entries = Object.create(null);
+function readStaff_(ss, domain) {
+  const staff = Object.create(null);
+  const passwords = Object.create(null);
   const skipped = { badEmail: 0, otherDomain: 0, badPassword: 0, duplicate: 0 };
   rowsOf_(ss.getSheets()[0], 2, 3).forEach(function (v) {
     if (!str_(v[0]).trim() && !str_(v[1]).trim()) return;   // a blank row
@@ -506,11 +520,21 @@ function readPasswords_(ss, domain) {
     const password = typeof v[1] === 'number' ? String(v[1]) : typeof v[1] === 'string' ? v[1].trim() : '';
     if (!isEmail_(email)) { skipped.badEmail++; return; }
     if (domain && !endsWith_(email, '@' + domain)) { skipped.otherDomain++; return; }
+    if (staff[email]) { skipped.duplicate++; return; }
+    const name = oneLine_(v[2]).slice(0, MAX_TEACHER_NAME);
+    staff[email] = { name: name };
+    if (!password) return;
     if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) { skipped.badPassword++; return; }
-    if (entries[email]) { skipped.duplicate++; return; }
-    entries[email] = { password: password, name: oneLine_(v[2]).slice(0, MAX_TEACHER_NAME) };
+    passwords[email] = { password: password, name: name };
   });
-  return { entries: entries, skipped: skipped };
+  return { staff: staff, passwords: passwords, skipped: skipped };
+}
+
+/** Admins, and the staff on the Staff sheet, may set up classes. */
+function canCreateClasses_(req, email) {
+  if (isAdmin_(req, email)) return true;
+  const list = staff_(req);
+  return !!(list && list.staff[email]);
 }
 
 /** payload.signature, both web-safe base64. The payload is ASCII-only JSON, so no character set can garble a name. */
@@ -526,7 +550,7 @@ function signature_(payload, secret) {
 /**
  * The signed-in user ({ email, name }) from a session token, or auth. Never trusts anything the token doesn't sign. A
  * password session also needs the teacher's password to be the one it was made with, so it ends, everywhere, as soon
- * as their row in the Passwords sheet changes or goes.
+ * as their password in the Staff sheet changes or goes.
  */
 function signedInUser_(req, token) {
   const secret = prop_(req, 'SESSION_SECRET');
@@ -534,8 +558,8 @@ function signedInUser_(req, token) {
   const data = readSessionToken_(token, secret);
   if (!data) throw fail_('auth', MSG.sessionOver);
   if (data.mark) {
-    const entries = passwords_(req);
-    const entry = entries ? entries[data.email] : null;
+    const list = staff_(req);
+    const entry = list ? list.passwords[data.email] : null;
     if (!entry || !sameText_(passwordMark_(data.email, entry.password, secret), data.mark)) {
       throw fail_('auth', MSG.passwordChanged);
     }
@@ -589,6 +613,13 @@ function home_(req, user) {
     thresholds: thresholds_(req),
   };
   if (isAdmin) answer.adminSheetUrl = adminSs_(req).getUrl();
+  // For the setup page, so a teacher who isn't on the staff list learns it before typing a roster. Left out when the
+  // Staff sheet won't open: that mustn't stop anyone signing in, and createClass says what's wrong.
+  try {
+    answer.user.canCreateClasses = canCreateClasses_(req, user.email);
+  } catch (err) {
+    if (!err || err.ontimeCode !== 'server') throw err;
+  }
   return answer;
 }
 
@@ -784,6 +815,7 @@ function readRoster_(req, ss) {
 // createClass
 
 function createClass_(req, user, body) {
+  if (!canCreateClasses_(req, user.email)) throw fail_('forbidden', MSG.notStaff);
   const name = requiredText_(body.name, MAX_CLASS_NAME, MSG.className);
   const room = optionalText_(body.room, MAX_ROOM, MSG.room);
   const block = blockOf_(body.block);
@@ -1914,24 +1946,27 @@ function setupLocked_() {
   ensureAdminTabs_(ss, fresh);
   ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);   // keeps Minutes out and Status current
 
-  // The Passwords sheet stays in My Drive, outside the OnTime folder: the folder is shared with every admin.
-  let passwords = null;
-  if (read('PASSWORDS_SHEET_ID')) {
+  // The Staff sheet stays in My Drive, outside the OnTime folder: the folder is shared with every admin. Version 0.2.0
+  // kept it in PASSWORDS_SHEET_ID, as "OnTime Passwords (keep private)": the same sheet, so it's kept, renamed, and its
+  // header and note brought up to date. Its rows already work as they are.
+  const staffKey = read('STAFF_SHEET_ID') ? 'STAFF_SHEET_ID' : read('PASSWORDS_SHEET_ID') ? 'PASSWORDS_SHEET_ID' : '';
+  let staff = null;
+  if (staffKey) {
     try {
-      passwords = SpreadsheetApp.openById(read('PASSWORDS_SHEET_ID'));
+      staff = SpreadsheetApp.openById(read(staffKey));
     } catch (err) {
-      console.log('The passwords sheet in PASSWORDS_SHEET_ID could not be opened, so setup makes a new, empty one.');
+      console.log('The staff sheet in ' + staffKey + ' could not be opened, so setup makes a new, empty one.');
     }
   }
-  if (!passwords) {
-    passwords = SpreadsheetApp.create(PASSWORDS_SHEET_NAME);
-    passwords.setSpreadsheetTimeZone(tz);
-    buildPasswordsTab_(passwords.getSheets()[0]);
-    saved.PASSWORDS_SHEET_ID = passwords.getId();
-  }
+  if (!staff) staff = SpreadsheetApp.create(STAFF_SHEET_NAME);
+  if (staff.getName() !== STAFF_SHEET_NAME) staff.rename(STAFF_SHEET_NAME);
+  staff.setSpreadsheetTimeZone(tz);
+  buildStaffTab_(staff.getSheets()[0]);
+  if (read('STAFF_SHEET_ID') !== staff.getId()) saved.STAFF_SHEET_ID = staff.getId();
 
   if (!read('SESSION_SECRET')) saved.SESSION_SECRET = Utilities.getUuid() + Utilities.getUuid();
   if (Object.keys(saved).length) store.setProperties(saved);
+  if (read('PASSWORDS_SHEET_ID')) store.deleteProperty('PASSWORDS_SHEET_ID');   // now in STAFF_SHEET_ID
 
   // The first admins, from INITIAL_ADMINS, so no email address is ever written into the code.
   const adminsTab = ss.getSheetByName(TAB_ADMINS);
@@ -1962,24 +1997,33 @@ function setupLocked_() {
   if (!admins.length) missing.push('add admins: type their emails in the Admins tab (or in INITIAL_ADMINS), then run shareWithAdmins');
   console.log('OnTime folder: ' + folder.getUrl());
   console.log('OnTime Admin sheet: ' + ss.getUrl());
-  console.log('OnTime Passwords sheet (private: share it with no one): ' + passwords.getUrl());
-  console.log(passwordReport_(readPasswords_(passwords, domainOf_(read('ALLOWED_DOMAIN')))));
+  console.log('OnTime Staff sheet (private: share it with no one): ' + staff.getUrl());
+  console.log(staffReport_(readStaff_(staff, domainOf_(read('ALLOWED_DOMAIN')))));
   console.log(missing.length ? 'Still to do: ' + missing.join('; ') + '.' : 'OnTime is set up. Next: deploy it as a web app.');
-  return { folderUrl: folder.getUrl(), adminSheetUrl: ss.getUrl(), passwordsSheetUrl: passwords.getUrl(), missing: missing };
+  return { folderUrl: folder.getUrl(), adminSheetUrl: ss.getUrl(), staffSheetUrl: staff.getUrl(), missing: missing };
 }
 
-/** One line for the Execution log: how many teachers can sign in with a password, and any rows that don't work. */
-function passwordReport_(result) {
-  const n = Object.keys(result.entries).length;
+/**
+ * Lines for the Execution log: who may set up classes, how many can sign in with a password, and any rows that don't
+ * work.
+ */
+function staffReport_(result) {
+  const n = Object.keys(result.staff).length;
+  const p = Object.keys(result.passwords).length;
   const s = result.skipped;
   const problems = [];
   if (s.badEmail) problems.push(s.badEmail + ' without a valid email');
   if (s.otherDomain) problems.push(s.otherDomain + ' with an email outside ALLOWED_DOMAIN');
-  if (s.badPassword) problems.push(s.badPassword + ' with a password shorter than ' + PASSWORD_MIN + ' characters (or blank)');
   if (s.duplicate) problems.push(s.duplicate + ' repeating an email above it (only the first row counts)');
-  const line = n ? 'Password sign-in: ' + n + (n === 1 ? ' teacher has' : ' teachers have') + ' a password.' :
-    'Password sign-in is off: no teacher has a password in the Passwords sheet.';
-  return problems.length ? line + " These rows don't work: " + problems.join('; ') + '.' : line;
+  if (s.badPassword) {
+    problems.push(s.badPassword + ' with a password shorter than ' + PASSWORD_MIN + ' characters (still staff, but ' +
+      (s.badPassword === 1 ? "that password doesn't" : "those passwords don't") + ' work)');
+  }
+  const who = n ? 'Staff list: ' + n + (n === 1 ? ' staff member' : ' staff members') + ' and the admins can set up classes.' :
+    'The staff list is empty, so only admins can set up classes. Add teachers to the Staff sheet.';
+  const pw = p ? ' Password sign-in: ' + p + (p === 1 ? ' has' : ' have') + ' a password.' :
+    ' Password sign-in is off: no one has a password in the Staff sheet.';
+  return who + pw + (problems.length ? " These rows don't work: " + problems.join('; ') + '.' : '');
 }
 
 function openFolder_(id) {
@@ -2041,11 +2085,12 @@ function buildAdminsTab_(sheet) {
   sheet.setColumnWidth(2, 260);
 }
 
-function buildPasswordsTab_(sheet) {
-  sheet.setName(TAB_PASSWORDS);
-  headerRow_(sheet, PASSWORDS_HEADERS);
+/** The Staff sheet's one tab, new or from version 0.2.0 (named Passwords then): safe to run on one with rows in it. */
+function buildStaffTab_(sheet) {
+  if (sheet.getName() !== TAB_STAFF) sheet.setName(TAB_STAFF);
+  headerRow_(sheet, STAFF_HEADERS);
   sheet.getRange('B:B').setNumberFormat('@');   // plain text, so a password like 00123456 keeps its zeros
-  sheet.getRange('F1').setValue(PASSWORDS_NOTE);
+  sheet.getRange('F1').setValue(STAFF_NOTE);
   sheet.getRange('F1').setWrap(true);
   sheet.setColumnWidth(1, 260);
   sheet.setColumnWidth(2, 180);

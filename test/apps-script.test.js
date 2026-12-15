@@ -116,7 +116,17 @@ const logRow = (b, id, eventId) => findRow(rows(b, id, 'Log'), 9, eventId);
 const signedOutRow = (b, eventId) => findRow(rows(b, adminId(b), 'Signed out now'), 9, eventId);
 const classroomsRow = (b, classId) => findRow(rows(b, adminId(b), 'Classrooms'), 14, classId);
 
-function teacher(b, email = 'pat.teacher@school.test', name = 'Pat Teacher') {
+// The private Staff sheet: who may set up classes (besides admins), each with an optional OnTime password.
+const staffId = b => b.mock.properties().STAFF_SHEET_ID;
+const staffTab = b => b.mock.globals.SpreadsheetApp.openById(staffId(b)).getSheets()[0];
+const onStaff = (b, email) => !!staffId(b) && staffTab(b).getDataRange().getValues().some(r => String(r[0]).trim().toLowerCase() === email);
+// Rows of [email, password?, name?, note?] added to the Staff sheet, as the script's account would type them.
+function addStaff(b, list) {
+  for (const row of list) staffTab(b).appendRow(row.concat(['', '', '', '']).slice(0, 4));
+}
+// A teacher signed in with Google. On the staff list unless staff: false, so they may set up classes.
+function teacher(b, email = 'pat.teacher@school.test', name = 'Pat Teacher', { staff = true } = {}) {
+  if (staff && staffId(b) && !onStaff(b, email.toLowerCase())) addStaff(b, [[email, '', '', 'Staff']]);
   const { token, answer } = b.signIn(email, name);
   assert.equal(answer.ok, true, `sign-in for ${email}: ${JSON.stringify(answer)}`);
   return token;
@@ -576,7 +586,7 @@ t('doGet answers a JSON health check', () => {
   const json = JSON.parse(output.getContent());
   assert.equal(json.ok, true);
   assert.equal(json.app, 'OnTime');
-  assert.equal(json.version, '0.2.0');
+  assert.equal(json.version, '0.3.0');
 });
 
 t('doPost answers JSON, and bad-request for bodies it cannot read or actions it does not know', () => {
@@ -693,7 +703,7 @@ t('session: a good Google sign-in gets a 12-hour session, the user, their classe
   assert.deepEqual(keys(r.session), ['expiresAt', 'token']);
   assert.equal(typeof r.session.token, 'string');
   assert.equal(r.session.expiresAt, b.now() + 12 * HOUR);
-  assert.deepEqual(r.user, { email: 'pat.teacher@school.test', name: 'Pat Teacher', isAdmin: false });
+  assert.deepEqual(r.user, { email: 'pat.teacher@school.test', name: 'Pat Teacher', isAdmin: false, canCreateClasses: false });
   assert.deepEqual(r.classes, []);
   assert.deepEqual(r.thresholds, { lateMinutes: 7, veryLateMinutes: 14 });
   assert.equal('adminSheetUrl' in r, false, 'only admins get the admin sheet link');
@@ -706,7 +716,7 @@ t('session: the name falls back to the email; admins get isAdmin and the admin s
   const b = loadBackend();
   assert.equal(b.signIn('sam.lee@school.test').answer.user.name, 'sam.lee');
   const a = ok(b, b.signIn('Admin@School.test', 'Dana Admin').answer);
-  assert.deepEqual(a.user, { email: 'admin@school.test', name: 'Dana Admin', isAdmin: true });
+  assert.deepEqual(a.user, { email: 'admin@school.test', name: 'Dana Admin', isAdmin: true, canCreateClasses: true });
   assert.equal(a.adminSheetUrl, adminUrl(b));
   assert.equal(ok(b, call(b, a.session.token, 'me')).adminSheetUrl, adminUrl(b));
 });
@@ -850,90 +860,90 @@ const PW = {
   wrong: "That email and password don't match. If you don't have an OnTime password, ask an OnTime admin for one, or sign in with Google.",
   off: "Password sign-in isn't turned on for OnTime. Sign in with Google.",
   changed: 'Your OnTime password was changed or removed. Sign in again.',
-  noSheet: "OnTime can't open its passwords sheet. Sign in with Google, or ask an OnTime admin to run setup.",
+  noSheet: "OnTime can't open its staff sheet. Sign in with Google, or ask an OnTime admin to run setup.",
   locked: n => `Too many wrong passwords for this email. Try again in ${n} ${n === 1 ? 'minute' : 'minutes'}, or sign in with Google.`,
 };
 const DAY = 24 * HOUR;
-const passwordsId = b => b.mock.properties().PASSWORDS_SHEET_ID;
-const passwordsTab = b => b.mock.globals.SpreadsheetApp.openById(passwordsId(b)).getSheets()[0];
-// Rows of [email, password, name?, note?] added to the Passwords sheet, as an admin would type them.
-function addPasswords(b, list) {
-  for (const row of list) passwordsTab(b).appendRow(row.concat(['', '', '', '']).slice(0, 4));
-}
 const pwSignIn = (b, email, password, fields) => b.post(Object.assign({ action: 'passwordSession', email, password }, fields || {}));
 function pwTeacher(b, email = 'pat.teacher@school.test', password = 'correct horse 42', fields) {
   const r = ok(b, pwSignIn(b, email, password, fields));
   return r.session.token;
 }
-// A fresh script whose Passwords sheet gives Pat a password.
+// A fresh script whose Staff sheet gives Pat a password.
 function pwWorld(opts) {
   const b = loadBackend(opts);
-  addPasswords(b, [['pat.teacher@school.test', 'correct horse 42', 'Pat Teacher', 'Phone']]);
+  addStaff(b, [['pat.teacher@school.test', 'correct horse 42', 'Pat Teacher', 'Phone']]);
   return b;
 }
 
-t('setup makes the Passwords sheet in My Drive, outside the shared OnTime folder, and shares it with no one', () => {
+t('setup makes the Staff sheet in My Drive, outside the shared OnTime folder, and shares it with no one', () => {
   const b = loadBackend();
-  const id = passwordsId(b);
-  assert.ok(id, 'PASSWORDS_SHEET_ID is set');
+  const id = staffId(b);
+  assert.ok(id, 'STAFF_SHEET_ID is set');
   const item = b.mock.driveItem(id);
-  assert.deepEqual([item.kind, item.name], ['spreadsheet', 'OnTime Passwords (keep private)']);
+  assert.deepEqual([item.kind, item.name], ['spreadsheet', 'OnTime Staff (keep private)']);
   assert.notEqual(item.parentId, b.mock.properties().FOLDER_ID, 'not in the OnTime folder, which every admin can open');
   assert.equal(item.parentId, null, 'left in My Drive');
   assert.deepEqual(b.mock.sharedWith(id), [], 'shared with no one');
-  assert.deepEqual(b.mock.sheetNames(id), ['Passwords']);
-  assert.deepEqual(rows(b, id, 'Passwords')[0].slice(0, 4), ['Email', 'Password', 'Name', 'Note']);
-  assert.equal(cell(b, id, 'Passwords', 'A1').fontWeight, 'bold');
-  assert.equal(b.mock.sheetInfo(id, 'Passwords').frozenRows, 1);
-  assert.equal(cell(b, id, 'Passwords', 'B2').numberFormat, '@', 'passwords are plain text, so leading zeros stay');
-  assert.match(cell(b, id, 'Passwords', 'F1').value, /Keep this sheet private/);
-  assert.equal(b.mock.spreadsheetByName('OnTime Passwords (keep private)').timeZone, 'Asia/Kuwait');
+  assert.deepEqual(b.mock.sheetNames(id), ['Staff']);
+  assert.deepEqual(rows(b, id, 'Staff')[0].slice(0, 4), ['Email', 'Password (optional)', 'Name', 'Note']);
+  assert.equal(cell(b, id, 'Staff', 'A1').fontWeight, 'bold');
+  assert.equal(b.mock.sheetInfo(id, 'Staff').frozenRows, 1);
+  assert.equal(cell(b, id, 'Staff', 'B2').numberFormat, '@', 'passwords are plain text, so leading zeros stay');
+  assert.match(cell(b, id, 'Staff', 'F1').value, /Keep this sheet private/);
+  assert.equal(b.mock.spreadsheetByName('OnTime Staff (keep private)').timeZone, 'Asia/Kuwait');
   const logged = b.logs.all.join('\n');
   assert.ok(logged.includes(`https://docs.google.com/spreadsheets/d/${id}/edit`), 'setup logs where the sheet is');
+  assert.ok(logged.includes('The staff list is empty, so only admins can set up classes.'), 'that no one is on it yet');
   assert.ok(logged.includes('Password sign-in is off'), 'and that no one has a password yet');
   // Running setup again keeps it and what's in it; one that won't open is made again, empty.
-  addPasswords(b, [['pat.teacher@school.test', 'correct horse 42']]);
+  addStaff(b, [['pat.teacher@school.test', 'correct horse 42']]);
   b.run('setup');
-  assert.equal(passwordsId(b), id);
-  assert.equal(dataRows(b, id, 'Passwords').length, 1);
-  assert.equal(b.mock.spreadsheets().filter(s => s.name === 'OnTime Passwords (keep private)').length, 1);
-  b.mock.globals.PropertiesService.getScriptProperties().setProperty('PASSWORDS_SHEET_ID', 'gone');
+  assert.equal(staffId(b), id);
+  assert.equal(dataRows(b, id, 'Staff').length, 1);
+  assert.equal(b.mock.spreadsheets().filter(s => s.name === 'OnTime Staff (keep private)').length, 1);
+  b.mock.globals.PropertiesService.getScriptProperties().setProperty('STAFF_SHEET_ID', 'gone');
   b.run('setup');
-  assert.notEqual(passwordsId(b), 'gone');
-  assert.deepEqual(dataRows(b, passwordsId(b), 'Passwords'), []);
+  assert.notEqual(staffId(b), 'gone');
+  assert.deepEqual(dataRows(b, staffId(b), 'Staff'), []);
 });
 
-t("setup reports how many teachers have a password, and which rows don't work", () => {
+t("setup reports who is on the staff list, who has a password, and which rows don't work", () => {
   const b = loadBackend();
-  addPasswords(b, [
+  addStaff(b, [
     ['pat.teacher@school.test', 'correct horse 42'],
     ['sam.lee@school.test', 12345678],                        // a number cell still works
     ['Not an email', 'long enough password'],
     ['someone@example.com', 'long enough password'],          // outside ALLOWED_DOMAIN
-    ['short@school.test', 'short'],
-    ['blank@school.test', ''],
+    ['short@school.test', 'short'],                           // staff, but the password doesn't work
+    ['blank@school.test', ''],                                // staff, Google sign-in only
     ['PAT.teacher@school.test', 'a second password'],         // the first row for an email counts
     ['', ''],
   ]);
   b.logs.all.length = 0;
   b.run('setup');
-  const line = b.logs.all.find(l => l.startsWith('Password sign-in'));
-  assert.equal(line, "Password sign-in: 2 teachers have a password. These rows don't work: 1 without a valid email; " +
-    '1 with an email outside ALLOWED_DOMAIN; 2 with a password shorter than 8 characters (or blank); ' +
-    '1 repeating an email above it (only the first row counts).');
+  const line = b.logs.all.find(l => l.startsWith('Staff list'));
+  assert.equal(line, 'Staff list: 4 staff members and the admins can set up classes. Password sign-in: 2 have a password. ' +
+    "These rows don't work: 1 without a valid email; 1 with an email outside ALLOWED_DOMAIN; 1 repeating an email above " +
+    "it (only the first row counts); 1 with a password shorter than 8 characters (still staff, but that password doesn't work).");
   ok(b, pwSignIn(b, 'sam.lee@school.test', '12345678'));
   fails(pwSignIn(b, 'pat.teacher@school.test', 'a second password'), 'auth', PW.wrong);
   fails(pwSignIn(b, 'someone@example.com', 'long enough password'), 'auth', PW.wrong);
   fails(pwSignIn(b, 'short@school.test', 'short'), 'auth', PW.wrong);
+  // Staff with no working password still sign in with Google and set up classes.
+  for (const email of ['short@school.test', 'blank@school.test']) {
+    const token = teacher(b, email, 'Someone', { staff: false });
+    assert.equal(ok(b, call(b, token, 'me')).user.canCreateClasses, true, email);
+  }
 });
 
 t('passwordSession: the right password gets a 12-hour session like a Google sign-in, the name from the sheet', () => {
   const b = pwWorld();
-  addPasswords(b, [['Sam.Lee@School.test', '  spaces around  ']]);
+  addStaff(b, [['Sam.Lee@School.test', '  spaces around  ']]);
   const r = ok(b, pwSignIn(b, '  Pat.Teacher@SCHOOL.test ', 'correct horse 42'));
   assert.deepEqual(keys(r.session), ['expiresAt', 'token']);
   assert.equal(r.session.expiresAt, b.now() + 12 * HOUR);
-  assert.deepEqual(r.user, { email: 'pat.teacher@school.test', name: 'Pat Teacher', isAdmin: false });
+  assert.deepEqual(r.user, { email: 'pat.teacher@school.test', name: 'Pat Teacher', isAdmin: false, canCreateClasses: true });
   assert.deepEqual(r.classes, []);
   assert.deepEqual(r.thresholds, { lateMinutes: 7, veryLateMinutes: 14 });
   assert.deepEqual(ok(b, call(b, r.session.token, 'me')).user, r.user);
@@ -941,7 +951,7 @@ t('passwordSession: the right password gets a 12-hour session like a Google sign
   const sam = ok(b, pwSignIn(b, 'sam.lee@school.test', 'spaces around '));
   assert.equal(sam.user.name, 'sam.lee');
   // An admin signing in with a password is still an admin.
-  addPasswords(b, [['admin@school.test', 'admin password 1', 'Dana Admin']]);
+  addStaff(b, [['admin@school.test', 'admin password 1', 'Dana Admin']]);
   const a = ok(b, pwSignIn(b, 'admin@school.test', 'admin password 1'));
   assert.equal(a.user.isAdmin, true);
   ok(b, call(b, a.session.token, 'getOut'));
@@ -973,30 +983,30 @@ t('passwordSession: a wrong password and an unknown email answer alike; malforme
   }
 });
 
-t('passwordSession: with no password in the sheet, or no Passwords sheet at all, password sign-in is off', () => {
+t('passwordSession: with no password in the sheet, or no Staff sheet at all, password sign-in is off', () => {
   const b = loadBackend();
   fails(pwSignIn(b, 'pat.teacher@school.test', 'correct horse 42'), 'auth', PW.off);
   const old = loadBackend({ runSetup: false });
   old.run('setup');
-  old.mock.globals.PropertiesService.getScriptProperties().deleteProperty('PASSWORDS_SHEET_ID');   // set up before passwords existed
+  old.mock.globals.PropertiesService.getScriptProperties().deleteProperty('STAFF_SHEET_ID');   // set up before passwords existed
   fails(pwSignIn(old, 'pat.teacher@school.test', 'correct horse 42'), 'auth', PW.off);
   ok(old, call(old, teacher(old), 'me'));   // Google sign-in is unaffected
 });
 
-t("passwordSession: a Passwords sheet that won't open answers server and says so; Google sessions carry on", () => {
+t("passwordSession: a Staff sheet that won't open answers server and says so; Google sessions carry on", () => {
   const b = pwWorld();
   const google = teacher(b);
   const pw = pwTeacher(b);
-  b.mock.globals.PropertiesService.getScriptProperties().setProperty('PASSWORDS_SHEET_ID', 'deleted');
+  b.mock.globals.PropertiesService.getScriptProperties().setProperty('STAFF_SHEET_ID', 'deleted');
   fails(pwSignIn(b, 'pat.teacher@school.test', 'correct horse 42'), 'server', PW.noSheet);
   fails(call(b, pw, 'me'), 'server', PW.noSheet);   // retried, not signed out: it may be a passing Google error
   ok(b, call(b, google, 'me'));
-  assert.ok(b.logs.error.some(l => l.includes('could not open the passwords sheet')));
+  assert.ok(b.logs.error.some(l => l.includes('could not open the staff sheet')));
 });
 
 t('five wrong passwords lock that email for 10 minutes, the right one included; other emails are not affected', () => {
   const b = pwWorld();
-  addPasswords(b, [['sam.lee@school.test', 'sams password']]);
+  addStaff(b, [['sam.lee@school.test', 'sams password']]);
   const t0 = b.now();
   for (let i = 0; i < 4; i++) fails(pwSignIn(b, 'pat.teacher@school.test', `guess ${i}`), 'auth', PW.wrong);
   fails(pwSignIn(b, 'pat.teacher@school.test', 'guess 5'), 'locked', PW.locked(10));
@@ -1038,25 +1048,25 @@ t('when the script lock is taken, password sign-in answers busy and counts nothi
 
 t("changing or deleting a teacher's password ends their password sessions everywhere, and only those", () => {
   const b = pwWorld();
-  addPasswords(b, [['sam.lee@school.test', 'sams password']]);
+  addStaff(b, [['sam.lee@school.test', 'sams password']]);
   const phone = pwTeacher(b);
   const tablet = pwTeacher(b, undefined, undefined, { remember: true });
   const laptop = teacher(b);                       // Pat's Google sign-in
   const sam = pwTeacher(b, 'sam.lee@school.test', 'sams password');
   // A new Name or Note changes nothing.
-  passwordsTab(b).getRange('C2:D2').setValues([['Ms. Teacher', 'New phone']]);
+  staffTab(b).getRange('C2:D2').setValues([['Ms. Teacher', 'New phone']]);
   ok(b, call(b, phone, 'me'));
   // A new password does.
-  passwordsTab(b).getRange('B2').setValue('a brand new one');
+  staffTab(b).getRange('B2').setValue('a brand new one');
   for (const token of [phone, tablet]) fails(call(b, token, 'me'), 'auth', PW.changed);
   fails(call(b, phone, 'getClass', { classId: 'anything' }), 'auth', PW.changed);
   ok(b, call(b, laptop, 'me'));
   ok(b, call(b, sam, 'me'));
   // Changing it back brings the old sessions back: the mark is of the password itself.
-  passwordsTab(b).getRange('B2').setValue('correct horse 42');
+  staffTab(b).getRange('B2').setValue('correct horse 42');
   ok(b, call(b, phone, 'me'));
   // Deleting the row ends them too.
-  passwordsTab(b).deleteRow(2);
+  staffTab(b).deleteRow(2);
   fails(call(b, phone, 'me'), 'auth', PW.changed);
   ok(b, call(b, sam, 'me'));
 });
@@ -1077,7 +1087,7 @@ t('password sessions follow §4.5 with a password mark, and the mark is checked 
   fails(call(b, forge({ ...claims, p: 'x'.repeat(22) }), 'me'), 'auth', PW.changed);
   for (const p of ['', 42, null, ['a']]) fails(call(b, forge({ ...claims, p }), 'me'), 'auth', MSG.session);
   // Another teacher's mark doesn't fit this teacher.
-  addPasswords(b, [['sam.lee@school.test', 'correct horse 42']]);
+  addStaff(b, [['sam.lee@school.test', 'correct horse 42']]);
   fails(call(b, forge({ ...claims, e: 'sam.lee@school.test' }), 'me'), 'auth', PW.changed);
 });
 
@@ -1113,6 +1123,88 @@ t("me lists the teacher's own classes, newest first, and admins' classes too", (
   assert.deepEqual(ok(b, call(b, kim, 'me')).classes, [theirs]);
   const admin = ok(b, call(b, teacher(b, 'admin@school.test', 'Admin'), 'me'));
   assert.deepEqual([admin.user.isAdmin, admin.classes, admin.adminSheetUrl], [true, [], adminUrl(b)]);
+});
+
+// ------------------------------------------------------------------------------------------------
+// Who may set up a class: the staff on the Staff sheet, and the admins
+
+const NOT_STAFF = "Only staff on OnTime's staff list can set up classes. Ask an OnTime admin to add you to it.";
+const CLASS = { name: 'Biology', room: '112', teacherName: 'Mr. Other', students: STUDENTS };
+
+t('createClass: only staff on the Staff sheet and admins may set up classes; everyone may still sign in', () => {
+  const b = loadBackend();
+  const kim = teacher(b, 'kim.other@school.test', 'Kim Other', { staff: false });
+  const me = ok(b, call(b, kim, 'me'));
+  assert.deepEqual(me.user, { email: 'kim.other@school.test', name: 'Kim Other', isAdmin: false, canCreateClasses: false });
+  fails(call(b, kim, 'createClass', CLASS), 'forbidden', NOT_STAFF);
+  fails(call(b, kim, 'createClass', { ...CLASS, requestId: 'kim-attempt-1' }), 'forbidden', NOT_STAFF);
+  assert.equal(b.mock.spreadsheets().length, 2, 'nothing made: only the admin sheet and the Staff sheet exist');
+  assert.equal(dataRows(b, adminId(b), 'Classrooms').length, 0);
+  // An admin needn't be on the list.
+  const admin = teacher(b, 'admin@school.test', 'Dana Admin', { staff: false });
+  assert.equal(ok(b, call(b, admin, 'me')).user.canCreateClasses, true);
+  ok(b, call(b, admin, 'createClass', { ...CLASS, name: 'Study Hall' }));
+  assert.equal(onStaff(b, 'admin@school.test'), false);
+  // On the list, in any case and with no password: Kim may, from her next request, with no new sign-in.
+  addStaff(b, [['  Kim.Other@School.TEST ', '', 'Ms. Kim', 'Biology']]);
+  assert.equal(ok(b, call(b, kim, 'me')).user.canCreateClasses, true);
+  const cls = ok(b, call(b, kim, 'createClass', CLASS)).class;
+  // Taken off the list: no more new classes, but the ones she has keep working, Everyone out included.
+  staffTab(b).deleteRow(2);
+  assert.equal(ok(b, call(b, kim, 'me')).user.canCreateClasses, false);
+  fails(call(b, kim, 'createClass', { ...CLASS, name: 'Chemistry' }), 'forbidden', NOT_STAFF);
+  ok(b, call(b, kim, 'getClass', { classId: cls.classId }));
+  ok(b, out(b, kim, cls, 'ann.able@school.test'));
+  ok(b, call(b, kim, 'getOut'));
+  // Someone with no class who isn't staff (a student, say) gets nothing else either.
+  const student = teacher(b, 'ann.able@school.test', 'Ann Able', { staff: false });
+  fails(call(b, student, 'createClass', CLASS), 'forbidden', NOT_STAFF);
+  fails(call(b, student, 'getOut'), 'forbidden');
+});
+
+t("a Staff sheet that won't open: me still answers, without canCreateClasses; createClass says why; admins carry on", () => {
+  const b = loadBackend();
+  const pat = teacher(b);
+  const admin = teacher(b, 'admin@school.test', 'Dana Admin', { staff: false });
+  b.mock.globals.PropertiesService.getScriptProperties().setProperty('STAFF_SHEET_ID', 'deleted');
+  const me = ok(b, call(b, pat, 'me'));
+  assert.equal('canCreateClasses' in me.user, false, 'unknown, so left out');
+  ok(b, b.signIn('pat.teacher@school.test', 'Pat Teacher').answer);   // signing in still works
+  fails(call(b, pat, 'createClass', CLASS), 'server', PW.noSheet);
+  assert.equal(ok(b, call(b, admin, 'me')).user.canCreateClasses, true);
+  ok(b, call(b, admin, 'createClass', CLASS));
+});
+
+t('setup takes over a Passwords sheet from version 0.2.0: the same sheet and rows, renamed, in STAFF_SHEET_ID', () => {
+  const b = loadBackend();
+  const id = staffId(b);
+  const store = b.mock.globals.PropertiesService.getScriptProperties();
+  // As 0.2.0 left it: its name, its tab, its header, and PASSWORDS_SHEET_ID.
+  const ss = b.mock.globals.SpreadsheetApp.openById(id);
+  ss.rename('OnTime Passwords (keep private)');
+  ss.getSheets()[0].setName('Passwords');
+  ss.getSheets()[0].getRange('A1:D1').setValues([['Email', 'Password', 'Name', 'Note']]);
+  ss.getSheets()[0].getRange('F1').setValue('One row per teacher who may sign in with a password instead of Google.');
+  addStaff(b, [['pat.teacher@school.test', 'correct horse 42', 'Pat Teacher', 'Phone'], ['sam.lee@school.test', '', '', '']]);
+  store.setProperty('PASSWORDS_SHEET_ID', id);
+  store.deleteProperty('STAFF_SHEET_ID');
+  // Updated code, setup not run yet: the old property still works, for passwords and the staff list alike.
+  const phone = pwTeacher(b);
+  ok(b, call(b, phone, 'createClass', CLASS));
+  const sam = b.signIn('sam.lee@school.test', 'Sam Lee').token;
+  assert.equal(ok(b, call(b, sam, 'me')).user.canCreateClasses, true);
+  // setup moves it over, and nothing else changes for anyone.
+  b.run('setup');
+  assert.equal(store.getProperty('STAFF_SHEET_ID'), id);
+  assert.equal(store.getProperty('PASSWORDS_SHEET_ID'), null);
+  assert.equal(b.mock.driveItem(id).name, 'OnTime Staff (keep private)');
+  assert.deepEqual(b.mock.sheetNames(id), ['Staff']);
+  assert.deepEqual(rows(b, id, 'Staff')[0].slice(0, 4), ['Email', 'Password (optional)', 'Name', 'Note']);
+  assert.match(cell(b, id, 'Staff', 'F1').value, /may set up classes/);
+  assert.deepEqual(dataRows(b, id, 'Staff').map(r => r.slice(0, 2)), [['pat.teacher@school.test', 'correct horse 42'], ['sam.lee@school.test', '']]);
+  assert.equal(b.mock.spreadsheets().filter(x => /keep private/.test(x.name)).length, 1, 'no second sheet');
+  ok(b, call(b, phone, 'me'));   // the password session carries on
+  assert.equal(ok(b, call(b, sam, 'me')).user.canCreateClasses, true);
 });
 
 // ------------------------------------------------------------------------------------------------
@@ -2362,7 +2454,8 @@ t('each request opens each spreadsheet at most once', () => {
   const check = (label, fn) => {
     counts = {};
     ok(b, fn());
-    for (const [id, n] of Object.entries(counts)) assert.ok(n <= 1, `${label} opened ${id === adminId(b) ? 'the admin sheet' : 'the class sheet'} ${n} times`);
+    const what = id => (id === adminId(b) ? 'the admin sheet' : id === staffId(b) ? 'the Staff sheet' : 'the class sheet');
+    for (const [id, n] of Object.entries(counts)) assert.ok(n <= 1, `${label} opened ${what(id)} ${n} times`);
   };
   check('getClass', () => call(b, token, 'getClass', { classId: cls.classId }));
   let ann;
@@ -2373,7 +2466,7 @@ t('each request opens each spreadsheet at most once', () => {
   check('tripUndo', () => call(b, token, 'tripUndo', { classId: cls.classId, eventId: ann.eventId }));
   check('me', () => call(b, token, 'me'));
   check('getOut', () => call(b, admin, 'getOut'));
-  addPasswords(b, [['pat.teacher@school.test', 'correct horse 42']]);
+  staffTab(b).getRange('B2').setValue('correct horse 42');   // Pat's row on the staff list gets a password
   check('passwordSession', () => pwSignIn(b, 'pat.teacher@school.test', 'correct horse 42'));
   const pw = pwTeacher(b);
   check('getClass with a password session', () => call(b, pw, 'getClass', { classId: cls.classId }));

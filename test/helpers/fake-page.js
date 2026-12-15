@@ -291,7 +291,7 @@ const ADMIN_SHEET_URL = 'https://docs.google.com/spreadsheets/d/admin-sheet/edit
 function fakeScript(clock) {
   const s = {
     clock,
-    users: new Map(),        // email → { name, isAdmin }
+    users: new Map(),        // email → { name, isAdmin, staff (on the staff list: may set up classes) }
     passwords: new Map(),    // email → an OnTime password (passwordSession)
     sessions: new Map(),     // token → email
     classes: [],             // { classId, name, room, block, teacherName, teacherEmail, roster, created }
@@ -309,10 +309,12 @@ function fakeScript(clock) {
   const open = t => ({ eventId: t.eventId, classId: t.classId, className: s.classes.find(c => c.classId === t.classId).name, name: t.name, email: t.email, outAt: t.outAt });
   const home = email => {
     const u = s.users.get(email);
-    return { user: { email, name: u.name, isAdmin: !!u.isAdmin }, classes: s.classes.filter(c => c.teacherEmail === email).map(info), thresholds: s.thresholds };
+    return { user: { email, name: u.name, isAdmin: !!u.isAdmin, canCreateClasses: canCreate(email) }, classes: s.classes.filter(c => c.teacherEmail === email).map(info), thresholds: s.thresholds };
   };
+  const canCreate = email => { const u = s.users.get(email); return !!(u.isAdmin || u.staff); };
 
-  s.addUser = (email, name, isAdmin) => { s.users.set(email, { name, isAdmin: !!isAdmin }); };
+  // staff: on the staff list (the default), so they may set up classes.
+  s.addUser = (email, name, isAdmin, staff = true) => { s.users.set(email, { name, isAdmin: !!isAdmin, staff: !!staff }); };
   s.session = email => { const token = 'tok-' + email.split('@')[0]; s.sessions.set(token, email); return { token, expiresAt: clock.now + 12 * HOUR, user: home(email).user }; };
   s.addClass = (email, c) => {
     const cls = Object.assign({ classId: 'class-' + (s.classes.length + 1), room: '', teacherName: s.users.get(email).name, teacherEmail: email, roster: [], created: iso(clock.now - 30 * 86400000) }, c);
@@ -382,6 +384,7 @@ function fakeScript(clock) {
         return ok({ undone: 'in' });
       }
       case 'createClass': {
+        if (!canCreate(email)) return fail('forbidden', "Only staff on OnTime's staff list can set up classes. Ask an OnTime admin to add you to it.");
         const id = body.requestId;
         if (id && s.built.has(id)) return ok({ class: info(s.classes.find(c => c.classId === s.built.get(id))) });
         const c = s.addClass(email, { name: body.name, room: body.room, block: body.block || '', teacherName: body.teacherName, roster: body.students, created: iso(clock.now) });

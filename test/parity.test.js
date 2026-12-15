@@ -85,6 +85,8 @@ t("the live status on the page matches the script's result for the same time", {
 // exact formulas Code.js writes on a real sign-out and evaluates them here, with NOW()-F as the elapsed time.
 function signedOutFormulas() {
   const b = loadBackend();
+  const staffId = b.mock.properties().STAFF_SHEET_ID;
+  b.mock.globals.SpreadsheetApp.openById(staffId).getSheets()[0].appendRow(['pat.teacher@school.test', '', '', '']);   // staff may set up classes
   const { token } = b.signIn('pat.teacher@school.test', 'Pat Teacher');
   const made = b.post({ action: 'createClass', session: token, name: 'Parity', room: '', teacherName: 'Pat Teacher', students: [{ name: 'Ann Able', email: 'ann.able@school.test' }] });
   assert.equal(made.ok, true, JSON.stringify(made));

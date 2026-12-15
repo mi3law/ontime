@@ -71,7 +71,7 @@ t('the three demo accounts sign in: Rivera (admin, two classes), Chen (one class
     assert.match(demo.idTokenFor(a.email), /^[\w-]+\.[\w-]+\.demo$/, 'shaped like a Google ID token, but made up and unsigned');
   }
   const r = await signIn(demo, RIVERA);
-  assert.deepEqual(r.user, { email: RIVERA, name: 'Ms. Rivera', isAdmin: true });
+  assert.deepEqual(r.user, { email: RIVERA, name: 'Ms. Rivera', isAdmin: true, canCreateClasses: true });
   assert.deepEqual(r.classes.map(c => c.name).sort(), ['English 10, Period 3', 'English 11, Period 5']);
   assert.deepEqual(r.classes.map(c => [c.room, c.teacherName]), [['204', 'Ms. Rivera'], ['204', 'Ms. Rivera']]);
   assert.equal(byName(r.classes, 'English 10, Period 3').studentCount, 24);
