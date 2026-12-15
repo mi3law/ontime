@@ -164,9 +164,11 @@
     });
   }
 
+  // A demo opened with ?demo=1 on a live site also gets the way back: Leave the demo, to the live landing page.
   function demoBanner(ctx) {
     const reset = el('button', { type: 'button', class: 'link-button', onclick: () => resetDemo(ctx) }, 'Reset');
-    document.body.prepend(el('div', { class: 'demo-banner', role: 'note' }, el('span', null, TEXT.demoBanner), ' ', reset));
+    const leave = ctx.demoParam ? [' ', el('a', { class: 'link-button', href: 'index.html' }, 'Leave the demo')] : null;
+    document.body.prepend(el('div', { class: 'demo-banner', role: 'note' }, el('span', null, TEXT.demoBanner), ' ', reset, leave));
   }
 
   function resetDemo(ctx) {

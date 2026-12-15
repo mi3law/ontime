@@ -179,7 +179,7 @@ Four small HTML pages share `config.js`, `styles.css` and the session. They have
   - Tap to sign a student out, tap again to sign them back in; time is automatically tracked.
   - Every trip goes into the class's Google Sheet with per-student totals and late rates, so frequent abusers stand out.
   - Teachers and school leaders see everyone out of class right now.
-- Two buttons: **Sign in with Google**, and **Set up a class** (the same sign-in, then setup). In demo mode, sign-in buttons for the demo accounts take the Google button's place, with **Reset the demo**.
+- Two buttons: **Sign in with Google**, and **Set up a class** (the same sign-in, then setup). In demo mode, sign-in buttons for the demo accounts take the Google button's place, with **Reset the demo**. Once the script is live, a third button, **Try the demo**, opens the demo (`?demo=1`), and the demo's banner then has **Leave the demo**.
 - Footer: a line on privacy (data stays in the school's Google Workspace, nothing else is collected), a link to the source, and the school's logo.
 
 ### Signing in

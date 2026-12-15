@@ -83,6 +83,10 @@ test('landing page with a session: next, else a class, else setup, an admin with
   assert.deepEqual(none.replaced, []);
   assert.equal(none.$('intro').hidden, false);
   assert.equal(s.script.calls.length, asked, 'nothing asked of the script');
+  // The live landing page keeps the demo one click away; Reset is for the demo itself.
+  assert.equal(none.$('demo-link').hidden, false);
+  assert.equal(none.$('demo-link').getAttribute('href'), 'index.html?demo=1');
+  assert.equal(none.$('demo-reset').hidden, true);
 });
 
 test('landing page: the OnTime password form signs a teacher in without Google, and on to their class', async () => {

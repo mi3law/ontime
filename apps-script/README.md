@@ -90,7 +90,7 @@ Open `config.js` in the OnTime repository and put the address in `scriptUrl`:
 
 Commit and push. GitHub Pages publishes it within a minute or two. The address is public by design: it's in every page, and the script checks every request itself.
 
-Then open OnTime. If you tried the demo in this browser, it may keep the old `config.js` for up to 10 minutes: if the yellow demo banner and the demo sign-in buttons are still there, wait, or force a reload (Shift and the reload button, or Ctrl+Shift+R; Cmd+Shift+R on a Mac). OnTime is live when the banner is gone and Google's **Sign in with Google** button shows.
+Then open OnTime. If you tried the demo in this browser, it may keep the old `config.js` for up to 10 minutes: if the yellow demo banner and the demo sign-in buttons are still there, wait, or force a reload (Shift and the reload button, or Ctrl+Shift+R; Cmd+Shift+R on a Mac). OnTime is live when the banner is gone and Google's **Sign in with Google** button shows. The demo is still there for showing OnTime to colleagues: **Try the demo** on the landing page opens it, apart from the live classes, and **Leave the demo** in its banner comes back.
 
 Click **Sign in with Google** with your school account, and set up your first class. The class sheet appears in `OnTime/Classes`, and Google emails the teacher its link. If you're the script's own account, there's no email: the sheet is already yours, in `OnTime/Classes`, and **Open sheet** on the class page opens it.
 
