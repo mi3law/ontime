@@ -366,7 +366,9 @@ code {
    Sign-in (landing, setup, and the class page's sign-in-again banner) */
 
 .signin-box { margin: 0 0 8px; }
-.google-button { min-height: 44px; }
+/* Google draws its button in a frame of its own, a light page. On our dark page the browser backs a frame whose colour
+   scheme differs with an opaque white box, so the button's slot takes the frame's scheme and the box goes away. */
+.google-button { min-height: 44px; color-scheme: light; }
 .signin-status { margin: 8px 0 0; color: var(--muted); }
 .signin-status:empty { display: none; }
 .demo-accounts-intro { margin: 0 0 8px; font-weight: 600; }
@@ -411,7 +413,8 @@ code {
 .points { margin: 0 0 24px; padding-left: 1.25rem; }
 .points li { margin: 0 0 8px; }
 .signin-panel { padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
-.signin-panel .actions-row { margin-bottom: 0; }
+/* Set up a class and the demo sit apart from the sign-in, under a line like the one above the password form */
+.signin-panel .actions-row { margin: 20px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
 
 .picker h2 { margin: 16px 0 12px; font-size: 1.25rem; }
 .picker-list { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
