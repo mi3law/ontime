@@ -11,7 +11,7 @@ window.ONTIME_CONFIG = {
   googleClientId: '640659635830-rthmbg5fvne57fgv39rk508q62qm6hgp.apps.googleusercontent.com',
   // The Apps Script web app's /exec address. Empty: the pages run in demo mode, entirely in the browser.
   // Deploying the script and getting this address: apps-script/README.md.
-  scriptUrl: '',
+  scriptUrl: 'https://script.google.com/macros/s/AKfycbwB47BdwyBAAbjkqkzyoGVOM0UKRQT6Di7JFDJdM8t2HK0jSO_xKUEc4-I4X721mnEz/exec',
   // The school day's blocks, in 24-hour times on the school's clock. A teacher picks one when setting up a class, and
   // OnTime then opens that class by itself while it meets (or next, until then). Codes are letters or digits, up to 10.
   blocks: [
