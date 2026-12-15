@@ -1,0 +1,8 @@
+{
+  "name": "ontime",
+  "private": true,
+  "description": "Bathroom passes that keep their own time: static pages, one Apps Script, and the school's Google Sheets",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

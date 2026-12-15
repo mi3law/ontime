@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin">
+  <meta name="color-scheme" content="light">
+  <title>OnTime</title>
+  <meta name="description" content="Bathroom passes that keep their own time: one tap to sign a student out, one to sign them back in.">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="config.js"></script>
+  <script defer src="src/timing.js"></script>
+  <script defer src="src/roster.js"></script>
+  <script defer src="src/api.js"></script>
+  <script defer src="src/signin.js"></script>
+  <script defer src="src/class-state.js"></script>
+  <script defer src="src/ui.js"></script>
+  <script defer src="src/landing-page.js"></script>
+</head>
+<body class="page-landing">
+  <main id="main" class="landing">
+    <noscript>
+      <p class="noscript">OnTime needs JavaScript. Turn JavaScript on for this page, then reload it.</p>
+    </noscript>
+
+    <h1 class="landing-brand"><img src="assets/icon.svg" alt="" width="56" height="56"><span>OnTime</span></h1>
+
+    <p id="status" class="status-line" role="status" aria-live="polite">Loading…</p>
+    <p id="error" class="error-box" role="alert" hidden></p>
+    <p id="retry-row" class="actions-row" hidden><button type="button" id="retry" class="button">Try again</button></p>
+
+    <section id="picker" class="picker" aria-labelledby="picker-title" hidden>
+      <h2 id="picker-title">Which class?</h2>
+      <ul id="picker-list" class="picker-list"></ul>
+      <p id="picker-more" class="picker-more"></p>
+    </section>
+
+    <div id="intro" class="intro" hidden>
+      <p class="tagline">Bathroom passes that keep their own time</p>
+      <ul class="points">
+        <li>One tap to sign a student out, one to sign them back in. OnTime keeps the time.</li>
+        <li>Live timers: a student out too long turns orange, then red.</li>
+        <li>Every trip goes into the class's Google Sheet with per-student totals and late rates, so frequent and long trips stand out.</li>
+        <li>School leaders see everyone out of class right now.</li>
+      </ul>
+
+      <section class="signin-panel" aria-labelledby="signin-title">
+        <h2 id="signin-title" class="visually-hidden">Sign in</h2>
+        <div id="signin" class="signin-box"></div>
+        <p class="actions-row">
+          <a id="setup-link" class="button" href="setup.html">Set up a class</a>
+          <button type="button" id="demo-reset" class="button quiet" hidden>Reset the demo</button>
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <p class="privacy">Class data stays in the school's Google Workspace. OnTime collects nothing else: no tracking, no analytics.</p>
+    <p><a id="source-link" href="https://github.com/mi3law/OnTime" rel="noopener noreferrer">Source code</a></p>
+  </footer>
+</body>
+</html>

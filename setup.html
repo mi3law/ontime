@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin">
+  <meta name="color-scheme" content="light">
+  <title>Set up a class · OnTime</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="config.js"></script>
+  <script defer src="src/timing.js"></script>
+  <script defer src="src/roster.js"></script>
+  <script defer src="src/api.js"></script>
+  <script defer src="src/signin.js"></script>
+  <script defer src="src/class-state.js"></script>
+  <script defer src="src/ui.js"></script>
+  <script defer src="src/setup-page.js"></script>
+</head>
+<body class="page-setup">
+  <header id="top" class="top">
+    <div class="top-main"><a class="brand" href="index.html"><img src="assets/icon.svg" alt="" width="28" height="28"><span class="brand-name">OnTime</span></a><h1 class="top-title">Set up a class</h1></div>
+  </header>
+
+  <main id="main" class="setup">
+    <noscript>
+      <p class="noscript">OnTime needs JavaScript. Turn JavaScript on for this page, then reload it.</p>
+    </noscript>
+    <p id="status" class="status-line" role="status" aria-live="polite">Loading…</p>
+    <p id="load-error" class="error-box" role="alert" hidden></p>
+
+    <section id="step-signin" class="step" aria-labelledby="signin-title" hidden>
+      <h2 id="signin-title" class="step-title"><span class="step-num" aria-hidden="true">1</span>Sign in</h2>
+      <p id="signin-note" class="hint">Sign in with your school Google account. OnTime gets only your name and email from Google.</p>
+      <div id="signin" class="signin-box"></div>
+      <p id="signed-in" class="signed-in" hidden></p>
+    </section>
+
+    <fieldset id="step-class" class="step" disabled hidden>
+      <legend class="step-title"><span class="step-num" aria-hidden="true">2</span>Class</legend>
+      <div class="field">
+        <label for="class-name">Class name</label>
+        <input id="class-name" type="text" maxlength="80" autocomplete="off" placeholder="English 10, Period 3" aria-describedby="class-name-hint" required>
+        <p id="class-name-hint" class="hint">For example "English 10, Period 3". Teachers with several sections set up one class each.</p>
+      </div>
+      <div class="field">
+        <label for="room">Room <span class="optional">(optional)</span></label>
+        <input id="room" type="text" maxlength="20" autocomplete="off" placeholder="204" aria-describedby="room-hint" class="short">
+        <p id="room-hint" class="hint">Shown to admins, so they know where a student left from.</p>
+      </div>
+      <div class="field">
+        <label for="teacher-name">Your name as students know it</label>
+        <input id="teacher-name" type="text" maxlength="60" autocomplete="off" placeholder="Ms. Rivera" aria-describedby="teacher-email" required>
+        <p id="teacher-email" class="hint"></p>
+      </div>
+    </fieldset>
+
+    <fieldset id="step-roster" class="step" disabled hidden>
+      <legend class="step-title"><span class="step-num" aria-hidden="true">3</span>Roster</legend>
+      <div class="field">
+        <label for="roster-text">Paste the class list</label>
+        <div id="roster-help" class="hint">
+          <p>One student per line, copied from a spreadsheet, the student information system or an email list. Any of these work:</p>
+          <ul class="formats">
+            <li><code>Name</code> then <code>Email</code> in two columns (or the other way round)</li>
+            <li><code>Last, First</code> then <code>Email</code>, which becomes "First Last"</li>
+            <li><code>Name, Email</code> or <code>Name &lt;email&gt;</code></li>
+          </ul>
+          <p>A header row is skipped. You can add or remove students later in the class sheet's Roster tab.</p>
+        </div>
+        <textarea id="roster-text" rows="8" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="roster-help roster-count"></textarea>
+      </div>
+      <p id="roster-count" class="roster-count" aria-live="polite"></p>
+      <div id="roster-problems" class="roster-problems" hidden></div>
+      <div id="roster-preview-wrap" class="table-wrap" hidden>
+        <table id="roster-preview" class="preview">
+          <caption class="visually-hidden">Students found in the list</caption>
+          <thead><tr><th scope="col">Line</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Check</th></tr></thead>
+          <tbody id="roster-rows"></tbody>
+        </table>
+      </div>
+    </fieldset>
+
+    <section id="step-create" class="step" aria-labelledby="create-title" hidden>
+      <h2 id="create-title" class="step-title"><span class="step-num" aria-hidden="true">4</span>Create</h2>
+      <p class="hint">OnTime makes the class's Google Sheet, shares it with you (Google emails you the link) and opens the class.</p>
+      <p class="actions-row"><button type="button" id="create" class="button primary" disabled>Create the class</button></p>
+      <p id="create-progress" class="progress" role="status" aria-live="polite"></p>
+      <p id="create-error" class="error-box" role="alert" hidden></p>
+    </section>
+  </main>
+</body>
+</html>

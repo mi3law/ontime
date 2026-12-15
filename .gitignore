@@ -1,0 +1,9 @@
+.DS_Store
+
+# Rosters and exports stay local: student records live only in the school's Google Workspace.
+*.csv
+*.xlsx
+
+# Local tooling
+.claude/
+node_modules/

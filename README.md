@@ -1,0 +1,163 @@
+# OnTime
+
+Bathroom passes that keep their own time. OnTime replaces the paper sign-out sheet: the teacher taps a student's name when they leave and taps again when they come back. OnTime keeps the time, shows a live timer for everyone out, turns a student orange, then red, when they're taking too long, and logs every trip to the class's Google Sheet. School leaders see everyone out of class right now, across the school, on one page.
+
+No server of our own and no database: static pages on GitHub Pages, one Apps Script web app, and Google Sheets in the school's Google Workspace, which is the only place student data lives. Teachers sign in with their school Google account.
+
+**Try it:** <https://mi3law.github.io/OnTime/> (served from the `main` branch). Until the script's address is in [config.js](config.js), the pages run as a [demo](#trying-the-demo), entirely in the browser.
+
+- [PRD.md](PRD.md): requirements, and the decisions behind them
+- [apps-script/README.md](apps-script/README.md): deploying the script, step by step
+
+## Trying the demo
+
+With no script address in config.js, or with `?demo=1` added to a page's address (for example `https://mi3law.github.io/OnTime/?demo=1`), OnTime runs as a demo: the real script runs inside the browser, against a stand-in for Google Sheets, with made-up classes, students and trips. In place of Google's button, the landing page has a sign-in button for each demo account:
+
+- **Ms. Rivera:** two classes, with students out right now. She's also an admin, so she can open the admin page.
+- **Mr. Chen:** one class.
+- **New Teacher:** no classes yet, to try setting one up.
+
+Nothing leaves the browser: the demo keeps its data in this browser's storage. A banner on every page says it's the demo, and its Reset link starts the demo over.
+
+## Using it
+
+### Signing in
+
+Click **Sign in with Google** and choose your school account. Google tells OnTime who you are and nothing else: OnTime never sees your mail, your Drive or your password. The sign-in lasts 12 hours on that device. **Sign out** ends it sooner; on a shared device, sign out at the end of the day.
+
+After signing in, a teacher with one class goes straight to it, a teacher with several goes to the last one used on that device (tap the class name at the top to switch), and a teacher with none goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the admin page has **Set up a class**.
+
+### Setting up a class
+
+1. **Class:** its name (for example "English 10, Period 3"), the room (optional; admins see it), and your name as students know it ("Ms. Rivera").
+2. **Roster:** paste the students, one per line, from a spreadsheet, the student information system or an email list. Any of these work:
+   - `Name<Tab>Email` or `Email<Tab>Name`, as copied from Sheets or Excel. Extra columns, such as ids or grades, are ignored.
+   - `Last, First<Tab>Email`, which becomes "First Last".
+   - `Name, Email` or `Last, First, Email` (CSV).
+   - `Name <email>` or `email (Name)`.
+
+   A header row is skipped. The preview below the box shows each student with a ✓, or what's wrong: no email, not an email, no name, or the same email twice. A student whose email domain differs from the rest gets a warning but stays in. Rows with problems are left out: fix them in the box, or add the student to the Roster tab later.
+3. **Create.** OnTime makes the class's Google Sheet, shares it with you (Google emails you the link) and opens the class. Building a sheet with a tab per student takes 10 to 30 seconds, and a few minutes for a very big class. If the connection drops or the page gives up waiting, pressing Create again is safe: OnTime opens the class it already made, or says it's still making it, and never makes a second one.
+
+### Signing students out and in
+
+- **Out:** tap the student's name, or type part of their name and press Enter. They appear under **Out now** with a timer from 0:00. Esc clears the search box.
+- **Back:** tap their card under Out now, or their name in the roster.
+- The timer's colour says how long they've been out: green, then orange (**Late**) from 7 minutes, then red (**Very late**) from 14. The word is always shown with the colour.
+- A second tap on the same student within 2 seconds is ignored, so a double tap can't sign someone out and straight back in. A double tap also can't reach the next student: when the first tap moves the cards or the roster, a second tap at the same spot straight after is ignored. Quick taps on two different students both count.
+- The browser tab's title shows how many are out: "(2) OnTime".
+- If a student from another of your classes is still out, a line under Out now says so. Tap it to sign them in.
+
+### Late returns
+
+When a student comes back late, the time back is recorded at the tap. Then a small panel opens ("Sam Lee back after 17 min · Very late") with **Excused** and a **Comment** box. Each change is saved as you make it. Only late trips can be excused, and excused trips are counted on their own in the sheet. On a laptop the comment box is ready for typing; Enter or Esc closes the panel and puts you back in the search box.
+
+### Undo and fixing mistakes
+
+Every tap shows a message with **Undo** for 8 seconds (on a laptop, Ctrl+Z or Cmd+Z does the same). For a late return, the panel's own Undo does it. Undo always applies to the most recent tap only. It deletes a sign-out, or reopens a sign-in with the timer still counting from the original time out. Later on, fix any trip in the class sheet's Log tab: the totals follow.
+
+### Slow Wi-Fi and several devices
+
+The screen changes at once. Each tap is saved on the device and sent to the script in the background, in order, until the script confirms it, with the time of the tap itself, even when it's sent much later. The status line says **Saved**, **Saving…** or **Offline: 3 changes waiting**. Nothing is lost if the Wi-Fi drops or the page reloads. If the sign-in runs out with changes still waiting, a banner asks you to sign in again, and then sends them. **Can't reach OnTime** means the device is online but the script isn't answering: see [If it doesn't work](apps-script/README.md#if-it-doesnt-work).
+
+Several OnTime tabs in one browser share the waiting changes, and only one tab sends at a time. Changes belong to the teacher who made them: if someone else signs in on the same device, yours wait (the status line says so) until you sign in there again. Signing out deletes every waiting change on the device, so it asks first.
+
+The class page checks with the script every 30 seconds while it's on screen, so a phone and a classroom laptop signed in as the same teacher stay in step.
+
+### End of the day
+
+Trips still open after the close-out time (17:00), or left from an earlier day, are closed automatically within the hour: Result **Very late**, unexcused, with the comment "Not signed back in (closed automatically)". If you simply forgot to tap, mark the trip excused in the Log.
+
+### The class sheet
+
+Each class has a Google Sheet, "OnTime · *class* · *teacher*", shared with its teacher:
+
+| Tab | What it holds |
+| --- | --- |
+| Summary | One row per student: days since their last sign-out, sign-outs, late and very late (unexcused), late excused, sign-outs per class day, and the late rates |
+| Log | One row per trip: date, student, out, in, minutes, result, excused and comment. The source of every other number: change Excused or Comment here and the rest follows |
+| Roster | The class list. Add a row for a new student, or delete the row of one who left (their trips stay). OnTime picks it up the next time the class opens |
+| Days | The class days, added the first time the class opens each day. Delete a day the class didn't meet; add one it met without OnTime |
+| One tab per student | Their numbers and their trips, newest first |
+
+Summary and the student tabs are formulas over the Log, so they stay right after a hand edit. Summary is protected with a warning, so a stray edit doesn't break it.
+
+## For administrators
+
+Everyone on the admin sheet's Admins tab can open the admin page (**Everyone out** in the header): every student out of class right now, school-wide, longest first, coloured as on the class page, with a search by student, teacher, class or room. It refreshes every 30 seconds. Anyone else sees "This page is for administrators."
+
+The admin sheet, "OnTime Admin", is in the OnTime folder, which is shared with the admins:
+
+| Tab | What it holds |
+| --- | --- |
+| Signed out now | One row per student out of class now, with minutes out and status. It updates every minute by itself |
+| Classrooms | One row per class: teacher, room, a link to its sheet, students, class days, sign-outs, late totals, and how many are out now. It's also OnTime's list of classes: sorting it is fine, but deleting a row removes that class from OnTime |
+| Admins | One email address per row. To add an admin, add them here, then run `shareWithAdmins` once from the script editor so they can open every class sheet ([apps-script/README.md](apps-script/README.md)) |
+| Settings | Late after (7 minutes), Very late after (14 minutes) and the close-out time (17:00). They apply to every class, so "late" means the same everywhere |
+
+## Setting it up
+
+OnTime needs one Apps Script web app, deployed once by the account that will own the data: a school account for the pilot, a school role account before other teachers join.
+
+1. **Deploy the script,** following [apps-script/README.md](apps-script/README.md): create the project, set its script properties (the Google client ID, the school's email domain and the first admins), run `setup` once, and deploy it as a web app. `setup` creates the OnTime folder, the admin sheet and the hourly close-out.
+2. **Point the pages at it:** paste the web app's `/exec` address into `scriptUrl` in [config.js](config.js) and commit. The pages then leave demo mode. GitHub Pages lets browsers keep config.js for up to 10 minutes, so a browser that opened the demo may show it a while longer: force-reload the page (Shift and Reload, or Ctrl+Shift+R / Cmd+Shift+R). You're live when the demo banner is gone and Google's sign-in button shows.
+3. **Publish the pages** with GitHub Pages: in the repository's **Settings**, **Pages**, deploy from the `main` branch, root folder. The site is then at `https://<owner>.github.io/OnTime/`. The path matches the repository's name exactly, capitals included: `/ontime/` doesn't find it.
+
+Admins are never written into the code or this repository. They come from the `INITIAL_ADMINS` script property, which `setup` copies into the Admins tab, and from the Admins tab itself. For now any school account can set up a class; a list of who may is planned for later.
+
+### The sign-in client
+
+Google sign-in needs an OAuth client, which tells Google which sites may ask teachers to sign in. For now OnTime reuses CensorSearch's Internal client in the school's Google Cloud project: config.js and the script's `GOOGLE_CLIENT_ID` property both hold its client ID, which is public. The client already allows `https://mi3law.github.io` and `http://localhost:8765`, so nothing needs changing. What that means:
+
+- Google's sign-in window says "CensorSearch" until OnTime has a client of its own.
+- Because the client is Internal, only the school's Google accounts can sign in. A personal Gmail account can open the admin and class sheets once they're shared with it, but can't sign in to the pages.
+- A copy of OnTime on another site needs that site's address added under the client's **Authorized JavaScript origins**, or a client of its own.
+
+### Time zone
+
+Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every sheet the script creates. For a school elsewhere, change it there before running `setup`.
+
+## How it's built
+
+| File | What it does |
+| --- | --- |
+| [index.html](index.html), [src/landing-page.js](src/landing-page.js) | The landing page and sign-in; takes a signed-in teacher to their class |
+| [setup.html](setup.html), [src/setup-page.js](src/setup-page.js) | Setting up a class: its details, the roster paste and preview, and creating the sheet |
+| [class.html](class.html), [src/class-page.js](src/class-page.js) | The teacher's home: Out now, search, the roster, timers, the late panel and undo |
+| [admin.html](admin.html), [src/admin-page.js](src/admin-page.js) | Everyone out now, for admins |
+| [config.js](config.js) | The only settings: the app and school name, the Google client ID, the script's address and the source link |
+| [styles.css](styles.css), [assets/](assets/) | The look: calm and mobile-first, large tap targets, and status colours that always come with a word |
+| [src/ui.js](src/ui.js) | What the pages share: start-up, demo mode, the header, sign-in buttons, messages and the sync status |
+| [src/api.js](src/api.js) | Talking to the script: the session, requests, and the outbox that keeps taps on the device until the script confirms them |
+| [src/signin.js](src/signin.js) | Google's sign-in button; it asks Google only who the teacher is |
+| [src/roster.js](src/roster.js) | The roster paste parser, and the name search and sort |
+| [src/timing.js](src/timing.js) | The timing rules (7 and 14 minutes), timers and durations |
+| [src/class-state.js](src/class-state.js) | A class's open trips, with the changes not yet confirmed on top |
+| [apps-script/](apps-script/) | The script (`Code.js`, pasted into the editor's `Code.gs` unchanged), its manifest, and the deploy guide |
+| [dev/](dev/) | The demo: a stand-in for Google's services that runs in the browser, and the demo's accounts and sample data |
+| [test/](test/) | `node:test` suites: the roster parser, the timing rules, the outbox, sign-in, the script against the stand-in, the pages and the script agreeing, and the page scripts in a stand-in browser |
+
+No dependencies and no build step. Every page has a strict Content-Security-Policy that allows only this site, Google's sign-in and the script. The pages must be served over https (or from `localhost`); opened from disk, Google's sign-in refuses them.
+
+## Developing
+
+```bash
+python3 -m http.server 8765
+```
+
+Then open <http://localhost:8765>. With `scriptUrl` empty in config.js the pages run as the demo, so everything works without deploying the script; with it set, add `?demo=1` to try the demo anyway.
+
+```bash
+npm test
+```
+
+The tests run offline on made-up data, and on GitHub Actions for every push.
+
+## Privacy
+
+- Student names, emails and trips are student records. They live only in the school's Google Workspace, in a folder owned by the script's account, never in this repository. Nothing goes anywhere else, and there are no analytics.
+- A teacher sees their own classes, admins see everything, and students see nothing.
+- Signing in asks Google only who the teacher is. The page sends Google's answer once to OnTime's script, which checks it with Google and gives back a sign-in of its own, valid for 12 hours.
+- The browser keeps only that sign-in, the taps not yet sent and the last class used. Sign out clears them. The demo also keeps its made-up data in the browser.
+- The repository holds only code and settings. The client ID and the script's address are public by design; rosters, exports and admins' email addresses never go in it.
+- The pilot runs in one teacher's own classes. Before OnTime goes to other teachers, the school's administration sees it and decides on rollout, including how students are told what counts as late. The colours prompt a conversation; they aren't an automatic consequence.

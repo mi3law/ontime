@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin">
+  <meta name="color-scheme" content="light">
+  <title>Everyone out · OnTime</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="config.js"></script>
+  <script defer src="src/timing.js"></script>
+  <script defer src="src/roster.js"></script>
+  <script defer src="src/api.js"></script>
+  <script defer src="src/signin.js"></script>
+  <script defer src="src/class-state.js"></script>
+  <script defer src="src/ui.js"></script>
+  <script defer src="src/admin-page.js"></script>
+</head>
+<body class="page-admin">
+  <header id="top" class="top">
+    <div class="top-main"><a class="brand" href="index.html"><img src="assets/icon.svg" alt="" width="28" height="28"><span class="brand-name">OnTime</span></a><h1 class="top-title">Everyone out</h1></div>
+  </header>
+
+  <main id="main" class="admin-main">
+    <noscript>
+      <p class="noscript">OnTime needs JavaScript. Turn JavaScript on for this page, then reload it.</p>
+    </noscript>
+    <p id="status" class="status-line" role="status" aria-live="polite">Loading…</p>
+    <div id="load-error" class="error-box" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <p class="actions-row"><button type="button" id="load-retry" class="button">Try again</button></p>
+    </div>
+
+    <section id="not-admin" class="notice-box" aria-labelledby="not-admin-title" hidden>
+      <h2 id="not-admin-title">This page is for administrators.</h2>
+      <p>If you need it, ask an OnTime admin to add your school email to the Admins tab of the admin sheet.</p>
+      <p class="actions-row"><a id="home-link" class="button" href="index.html">Go to your classes</a></p>
+    </section>
+
+    <div id="admin-view" class="admin-view" hidden>
+      <p id="counts" class="counts" aria-live="polite"></p>
+      <div class="search-row">
+        <label for="search" class="search-label">Search</label>
+        <input id="search" class="search-box" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Student, teacher, class or room" aria-describedby="search-hint">
+        <p id="search-hint" class="search-hint" aria-live="polite"></p>
+      </div>
+      <p id="refresh-error" class="warn-line" role="status" hidden></p>
+
+      <div id="table-wrap" class="table-wrap">
+        <table class="out-table">
+          <caption class="visually-hidden">Students out of class now, longest out first</caption>
+          <thead>
+            <tr><th scope="col">Student</th><th scope="col">Teacher</th><th scope="col">Class</th><th scope="col">Room</th><th scope="col">Out at</th><th scope="col">Time out</th><th scope="col">Status</th></tr>
+          </thead>
+          <tbody id="out-rows"></tbody>
+        </table>
+      </div>
+      <p id="nobody" class="empty" hidden>Nobody is out of class right now.</p>
+
+      <p id="updated" class="hint updated"></p>
+      <p class="admin-sheet"><span id="sheet-slot"></span></p>
+      <p class="hint">The admin sheet's Classrooms tab has every class, its sheet and its totals. This page only shows who is out, and changes nothing.</p>
+    </div>
+  </main>
+</body>
+</html>

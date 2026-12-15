@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin">
+  <meta name="color-scheme" content="light">
+  <title>OnTime</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="config.js"></script>
+  <script defer src="src/timing.js"></script>
+  <script defer src="src/roster.js"></script>
+  <script defer src="src/api.js"></script>
+  <script defer src="src/signin.js"></script>
+  <script defer src="src/class-state.js"></script>
+  <script defer src="src/ui.js"></script>
+  <script defer src="src/class-page.js"></script>
+</head>
+<body class="page-class">
+  <header id="top" class="top">
+    <div class="top-main"><a class="brand" href="index.html"><img src="assets/icon.svg" alt="" width="28" height="28"><span class="brand-name">OnTime</span></a></div>
+  </header>
+
+  <div id="signin-again" class="banner banner-warn" hidden>
+    <p id="signin-again-text" class="banner-text" role="alert"></p>
+    <div id="signin-again-box" class="signin-box"></div>
+  </div>
+
+  <main id="main" class="class-main">
+    <noscript>
+      <p class="noscript">OnTime needs JavaScript. Turn JavaScript on for this page, then reload it.</p>
+    </noscript>
+    <p id="status" class="status-line" role="status" aria-live="polite">Loading your class…</p>
+    <div id="load-error" class="error-box" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <p class="actions-row">
+        <button type="button" id="load-retry" class="button" hidden>Try again</button>
+        <a id="load-home" class="button" href="index.html" hidden>Go to your classes</a>
+      </p>
+    </div>
+
+    <div id="class-view" class="class-view" hidden>
+      <section class="out-now" aria-labelledby="out-heading">
+        <h2 id="out-heading" class="section-title" tabindex="-1">Out now <span id="out-count" class="count" hidden></span></h2>
+        <div id="out-list" class="out-list"></div>
+        <p id="out-empty" class="empty">Nobody's out.</p>
+        <div id="other-out" class="other-out" hidden></div>
+      </section>
+
+      <section class="students" aria-labelledby="students-heading">
+        <h2 id="students-heading" class="visually-hidden">Students</h2>
+        <div class="search-row">
+          <label for="search" class="search-label">Find a student</label>
+          <input id="search" class="search-box" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Type part of a name" aria-describedby="search-hint" aria-controls="roster">
+          <p id="search-hint" class="search-hint" aria-live="polite"></p>
+        </div>
+        <p class="hint tap-hint">Tap a name to sign them out. Tap again when they're back.</p>
+        <div id="roster" class="roster-grid"></div>
+        <p id="roster-empty" class="empty" hidden>No students on this class's Roster tab yet. Add them in the class sheet, then reload this page.</p>
+      </section>
+
+      <p id="rules" class="rules"></p>
+      <p id="card-hint" class="visually-hidden">Tap to sign back in.</p>
+      <p id="roster-hint" class="visually-hidden">Tap to sign out.</p>
+    </div>
+  </main>
+
+  <div id="late-panel" class="late-panel" role="dialog" aria-modal="false" aria-labelledby="late-title" hidden>
+    <h2 id="late-title" class="late-title" tabindex="-1"></h2>
+    <div class="late-fields">
+      <label id="late-excused-row" class="switch">
+        <input type="checkbox" id="late-excused" role="switch">
+        <span class="switch-track" aria-hidden="true"></span>
+        <span class="switch-label">Excused</span>
+      </label>
+      <label for="late-comment" class="late-comment-label">Comment <span class="optional">(optional)</span></label>
+      <textarea id="late-comment" rows="2" maxlength="500" placeholder="For example: went to the nurse" aria-describedby="late-note"></textarea>
+      <p id="late-note" class="hint">Saved as you go. Enter or Esc closes this.</p>
+    </div>
+    <div class="late-actions">
+      <button type="button" id="late-undo" class="button quiet">Undo</button>
+      <button type="button" id="late-done" class="button primary">Done</button>
+    </div>
+  </div>
+</body>
+</html>
