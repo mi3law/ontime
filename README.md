@@ -25,7 +25,7 @@ Nothing leaves the browser: the demo keeps its data in this browser's storage. A
 
 Click **Sign in with Google** and choose your school account. Google tells OnTime who you are and nothing else: OnTime never sees your mail, your Drive or your password. The sign-in lasts 12 hours on that device. **Sign out** ends it sooner; on a shared device, sign out at the end of the day.
 
-After signing in, a teacher with one class goes straight to it, a teacher with several goes to the last one used on that device (tap the class name at the top to switch), and a teacher with none goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the admin page has **Set up a class**.
+After signing in, a teacher with one class goes straight to it, and a teacher with several goes to the class whose block is on now: between blocks, the next of their classes today. After their last class of the day, OnTime opens the last class used on that device or, right after signing in, asks which class. Tap the class name at the top to switch. A teacher with no classes goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the admin page has **Set up a class**.
 
 ### Putting OnTime on your phone or computer
 
@@ -43,7 +43,7 @@ Sign in once in the new window. On an iPhone or iPad, the home-screen OnTime kee
 
 ### Setting up a class
 
-1. **Class:** its name (for example "English 10, Period 3"), the room (optional; admins see it), and your name as students know it ("Ms. Rivera").
+1. **Class:** its name (for example "English 10, Period 3"), its block (AB 7:30–9:00, CD 9:07–10:40, EF 11:17–12:50 or GH 12:57–2:30), the room (optional; admins see it), and your name as students know it ("Ms. Rivera"). The block is how OnTime knows which class to open: open OnTime during a block, or before it, and it goes straight to that class.
 2. **Roster:** paste the students, one per line, from a spreadsheet, the student information system or an email list. Any of these work:
    - `Name<Tab>Email` or `Email<Tab>Name`, as copied from Sheets or Excel. Extra columns, such as ids or grades, are ignored.
    - `Last, First<Tab>Email`, which becomes "First Last".
@@ -105,7 +105,7 @@ The admin sheet, "OnTime Admin", is in the OnTime folder, which is shared with t
 | Tab | What it holds |
 | --- | --- |
 | Signed out now | One row per student out of class now, with minutes out and status. It updates every minute by itself |
-| Classrooms | One row per class: teacher, room, a link to its sheet, students, class days, sign-outs, late totals, and how many are out now. It's also OnTime's list of classes: sorting it is fine, but deleting a row removes that class from OnTime |
+| Classrooms | One row per class: teacher, room, a link to its sheet, students, class days, sign-outs, late totals, how many are out now, and its block (last column). It's also OnTime's list of classes: sorting it is fine, but deleting a row removes that class from OnTime. An admin can type a class's block here (AB, CD, EF or GH) for a class set up before blocks, or to change it |
 | Admins | One email address per row. To add an admin, add them here, then run `shareWithAdmins` once from the script editor so they can open every class sheet ([apps-script/README.md](apps-script/README.md)) |
 | Settings | Late after (7 minutes), Very late after (14 minutes) and the close-out time (17:00). They apply to every class, so "late" means the same everywhere |
 
@@ -139,7 +139,7 @@ Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every shee
 | [setup.html](setup.html), [src/setup-page.js](src/setup-page.js) | Setting up a class: its details, the roster paste and preview, and creating the sheet |
 | [class.html](class.html), [src/class-page.js](src/class-page.js) | The teacher's home: Out now, search, the roster, timers, the late panel and undo |
 | [admin.html](admin.html), [src/admin-page.js](src/admin-page.js) | Everyone out now, for admins |
-| [config.js](config.js) | The only settings: the app and school name, the Google client ID, the script's address and the source link |
+| [config.js](config.js) | The only settings: the app and school name, the Google client ID, the script's address, the day's blocks and the source link |
 | [styles.css](styles.css), [assets/](assets/) | The look, the same as CensorSearch's and the CAPS AI Terminal Booking page's: school blue, white words, gold for what you can tap, and the school's globe. Mobile-first, large tap targets, and status colours that always come with a word. Also the stopwatch icon, and the app icons drawn from it for home screens and installed apps |
 | [manifest.webmanifest](manifest.webmanifest) | What a phone or computer needs to add OnTime as an app: its name, icons, colours and the page its icon opens |
 | [src/ui.js](src/ui.js) | What the pages share: start-up, demo mode, the header, sign-in buttons, messages and the sync status |
@@ -147,10 +147,11 @@ Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every shee
 | [src/signin.js](src/signin.js) | Google's sign-in button; it asks Google only who the teacher is |
 | [src/roster.js](src/roster.js) | The roster paste parser, and the name search and sort |
 | [src/timing.js](src/timing.js) | The timing rules (7 and 14 minutes), timers and durations |
+| [src/blocks.js](src/blocks.js) | The day's blocks from config.js, and which class to open: the one meeting now, or next |
 | [src/class-state.js](src/class-state.js) | A class's open trips, with the changes not yet confirmed on top |
 | [apps-script/](apps-script/) | The script (`Code.js`, pasted into the editor's `Code.gs` unchanged), its manifest, and the deploy guide |
 | [dev/](dev/) | The demo: a stand-in for Google's services that runs in the browser, and the demo's accounts and sample data. Also [make-icons.sh](dev/make-icons.sh), which draws the app icons |
-| [test/](test/) | `node:test` suites: the roster parser, the timing rules, the outbox, sign-in, the script against the stand-in, the pages and the script agreeing, and the page scripts in a stand-in browser |
+| [test/](test/) | `node:test` suites: the roster parser, the timing rules, the blocks, the outbox, sign-in, the script against the stand-in, the pages and the script agreeing, and the page scripts in a stand-in browser |
 
 No dependencies and no build step. Every page has a strict Content-Security-Policy that allows only this site, Google's sign-in and the script. The pages must be served over https (or from `localhost`); opened from disk, Google's sign-in refuses them.
 

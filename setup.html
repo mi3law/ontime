@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="config.js"></script>
   <script defer src="src/timing.js"></script>
+  <script defer src="src/blocks.js"></script>
   <script defer src="src/roster.js"></script>
   <script defer src="src/api.js"></script>
   <script defer src="src/signin.js"></script>
@@ -49,6 +50,11 @@
         <input id="class-name" type="text" maxlength="80" autocomplete="off" placeholder="English 10, Period 3" aria-describedby="class-name-hint" required>
         <p id="class-name-hint" class="hint">For example "English 10, Period 3". Teachers with several sections set up one class each.</p>
       </div>
+      <fieldset id="block-field" class="field choices" aria-describedby="block-hint" hidden>
+        <legend>Block</legend>
+        <div id="block-options" class="choice-row"></div>
+        <p id="block-hint" class="hint">When the class meets. Opening OnTime during the block, or before it, goes straight to this class.</p>
+      </fieldset>
       <div class="field">
         <label for="room">Room <span class="optional">(optional)</span></label>
         <input id="room" type="text" maxlength="20" autocomplete="off" placeholder="204" aria-describedby="room-hint" class="short">

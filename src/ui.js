@@ -372,8 +372,8 @@
   // ---------------------------------------------------------------------------------------------
   // Header: the app's mark, the page title (on the class page, a button that opens the class list), then the sync
   // status, and the buttons together: Open sheet, Everyone out (admins), the page's links and Sign out. Each button has
-  // a tooltip. opts: { title, classes, currentClassId, isAdmin, sheetUrl, sync (show the status line),
-  // links: [{ label, href, tip }] }. Returns { root, sync, update(opts) }.
+  // a tooltip. opts: { title, classes ([{ classId, name, room, block }]), currentClassId, isAdmin, sheetUrl,
+  // sync (show the status line), links: [{ label, href, tip }] }. Returns { root, sync, update(opts) }.
 
   const TIPS = {
     switchClass: 'Switch to another class, or set up a new one',
@@ -456,9 +456,10 @@
           el('span', { class: 'class-switch-caret', 'aria-hidden': 'true' }, '▾'));
         const list = el('ul', { class: 'class-menu-list' });
         for (const c of sortClasses(o.classes)) {
+          const where = [c.room ? 'Room ' + str(c.room) : '', str(c.block)].filter(Boolean).join(' · ');
           const a = el('a', { href: pageUrl(ctx, 'class.html', { c: c.classId }) },
             el('span', { class: 'class-menu-name' }, str(c.name)),
-            c.room ? [' ', el('span', { class: 'class-menu-room' }, 'Room ' + str(c.room))] : null);
+            where ? [' ', el('span', { class: 'class-menu-room' }, where)] : null);
           if (c.classId === o.currentClassId) a.setAttribute('aria-current', 'page');
           list.append(el('li', null, a));
         }

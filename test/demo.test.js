@@ -76,9 +76,11 @@ t('the three demo accounts sign in: Rivera (admin, two classes), Chen (one class
   assert.deepEqual(r.classes.map(c => [c.room, c.teacherName]), [['204', 'Ms. Rivera'], ['204', 'Ms. Rivera']]);
   assert.equal(byName(r.classes, 'English 10, Period 3').studentCount, 24);
   assert.equal(byName(r.classes, 'English 11, Period 5').studentCount, 20);
+  assert.deepEqual(['English 10, Period 3', 'English 11, Period 5'].map(name => byName(r.classes, name).block), ['CD', 'EF'], 'each class has its block');
   assert.ok(r.adminSheetUrl, 'the admin gets the admin sheet link');
   const c = await signIn(demo, CHEN);
   assert.deepEqual([c.user.isAdmin, c.classes.map(x => [x.name, x.room, x.studentCount, x.teacherName])], [false, [['Biology, Period 2', '112', 22, 'Mr. Chen']]]);
+  assert.equal(c.classes[0].block, 'AB');
   const n = await signIn(demo, NEW);
   assert.deepEqual([n.user.name, n.user.isAdmin, n.classes], ['New Teacher', false, []]);
 });

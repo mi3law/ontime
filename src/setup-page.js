@@ -1,4 +1,5 @@
-// The setup page (setup.html): sign in if needed, name the class, paste the roster, create. The preview under the
+// The setup page (setup.html): sign in if needed, name the class and pick its block, paste the roster, create. The
+// blocks are config.js's (src/blocks.js); with none there, the page doesn't ask. The preview under the
 // roster box updates as the teacher types (src/roster.js does the reading). Creating isn't queued like a tap: the
 // page waits for the script, which builds the class sheet with a tab per student (10 to 30 seconds, minutes for a big
 // class), then opens the class. Errors show in place and nothing typed is lost.
@@ -12,17 +13,19 @@
   const UI = window.OnTimeUI;
   const Roster = window.OnTimeRoster;
   const Api = window.OnTimeApi;
+  const Blocks = window.OnTimeBlocks;
   const $ = id => document.getElementById(id);
   const dom = {
     top: $('top'), status: $('status'), loadError: $('load-error'),
     stepSignin: $('step-signin'), signinNote: $('signin-note'), signin: $('signin'), signedIn: $('signed-in'),
-    stepClass: $('step-class'), className: $('class-name'), room: $('room'), teacherName: $('teacher-name'), teacherEmail: $('teacher-email'),
+    stepClass: $('step-class'), className: $('class-name'), blockField: $('block-field'), blockOptions: $('block-options'),
+    room: $('room'), teacherName: $('teacher-name'), teacherEmail: $('teacher-email'),
     stepRoster: $('step-roster'), rosterText: $('roster-text'), rosterCount: $('roster-count'), rosterProblems: $('roster-problems'),
     previewWrap: $('roster-preview-wrap'), rosterRows: $('roster-rows'),
     stepCreate: $('step-create'), create: $('create'), progress: $('create-progress'), createError: $('create-error'),
   };
 
-  if (!UI || !Roster || !Api) {
+  if (!UI || !Roster || !Api || !Blocks) {
     dom.status.textContent = "OnTime didn't load completely. Check the connection, then reload the page.";
     return;
   }
@@ -42,6 +45,8 @@
     header: null,
     user: null,                 // { email, name, isAdmin } once signed in
     classes: [],
+    blocks: [],                 // config.js's, as src/blocks.js reads them
+    blockInputs: [],            // one radio button per block
     parsed: { students: [], problems: [], skipped: [] },
     busy: false,
     tick: 0,
@@ -104,6 +109,28 @@
     UI.showError(dom.createError, null);
     if (fresh) dom.className.focus();
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // The block: one radio button per block, none chosen at first
+
+  function buildBlocks() {
+    state.blockInputs = state.blocks.map(b => el('input', { type: 'radio', name: 'block', value: b.code }));
+    dom.blockOptions.replaceChildren(...state.blocks.map((b, i) => el('label', { class: 'choice' },
+      state.blockInputs[i],
+      el('span', { class: 'choice-text' },
+        el('span', { class: 'choice-code' }, b.code), ' ',
+        el('span', { class: 'choice-time' }, b.label)))));
+    for (const input of state.blockInputs) {
+      input.addEventListener('change', () => { for (const i of state.blockInputs) i.removeAttribute('aria-invalid'); });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dom.room.focus(); } });
+    }
+    dom.blockField.hidden = !state.blocks.length;
+  }
+
+  const chosenBlock = () => {
+    const input = state.blockInputs.find(i => i.checked);
+    return input ? input.value : '';
+  };
 
   // ---------------------------------------------------------------------------------------------
   // The roster preview
@@ -229,6 +256,11 @@
     const room = tidy(dom.room.value);
     const teacherName = tidy(dom.teacherName.value);
     if (!name) return fieldError(dom.className, 'Give the class a name, for example "English 10, Period 3".');
+    const block = chosenBlock();
+    if (state.blocks.length && !block) {
+      for (const i of state.blockInputs) i.setAttribute('aria-invalid', 'true');
+      return fieldError(state.blockInputs[0], 'Choose the block the class meets in.');
+    }
     if (!teacherName) return fieldError(dom.teacherName, 'Add your name as students know it, for example "Ms. Rivera".');
     const students = state.parsed.students.map(s => ({ name: s.name, email: s.email }));
     if (!students.length) return fieldError(dom.rosterText, 'Paste at least one student with an email address.');
@@ -245,7 +277,7 @@
     setBusy(true);
     window.addEventListener('beforeunload', holdPage);
     try {
-      const a = await api.request('createClass', { name, room, teacherName, students, requestId: state.requestId });
+      const a = await api.request('createClass', { name, room, block, teacherName, students, requestId: state.requestId });
       if (!a || !a.class || !a.class.classId) throw new Api.ApiError('server', "OnTime's script answered, but not with the new class.");
       opened(a.class);
     } catch (err) {
@@ -285,15 +317,19 @@
     state.ctx = ctx;
     state.header = UI.header(ctx, { title: 'Set up a class' });
     dom.top.replaceWith(state.header.root);
+    state.blocks = Blocks.blocksOf(ctx.config.blocks);
+    buildBlocks();
 
     for (const input of [dom.className, dom.teacherName, dom.rosterText]) {
       input.addEventListener('input', () => { input.removeAttribute('aria-invalid'); });
     }
     dom.rosterText.addEventListener('input', renderPreview);
     dom.create.addEventListener('click', create);
-    // Enter in a one-line box moves on, rather than creating the class by surprise.
-    for (const [input, nextInput] of [[dom.className, dom.room], [dom.room, dom.teacherName], [dom.teacherName, dom.rosterText]]) {
-      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nextInput.focus(); } });
+    // Enter in a one-line box moves on, rather than creating the class by surprise: from the name to the block (the one
+    // chosen, else the first), and from a block to the room.
+    const afterName = () => state.blockInputs.find(i => i.checked) || state.blockInputs[0] || dom.room;
+    for (const [input, nextInput] of [[dom.className, afterName], [dom.room, () => dom.teacherName], [dom.teacherName, () => dom.rosterText]]) {
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nextInput().focus(); } });
     }
 
     setStatus('');

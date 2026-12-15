@@ -81,6 +81,7 @@ const GROW_ROWS = 500;
 
 const MAX_CLASS_NAME = 80;
 const MAX_ROOM = 20;
+const MAX_BLOCK = 10;
 const MAX_TEACHER_NAME = 60;
 const MAX_STUDENT_NAME = 100;
 const MAX_STUDENTS = 200;
@@ -97,7 +98,9 @@ const CLASS_TABS = ['Summary', 'Log', 'Roster', 'Days'];
 const OPEN_HEADERS = ['Student', 'Student email', 'Teacher', 'Class', 'Room', 'Out at', 'Minutes out', 'Status',
   'Class sheet', 'Event ID', 'Class ID'];
 const CLASSROOMS_HEADERS = ['Teacher', 'Teacher email', 'Class', 'Room', 'Sheet', 'Students', 'Class days', 'Sign-outs',
-  'Late (unexcused)', 'Very late (unexcused)', 'Late excused', 'Out now', 'Last sign-out', 'Created', 'Class ID', 'Sheet ID'];
+  'Late (unexcused)', 'Very late (unexcused)', 'Late excused', 'Out now', 'Last sign-out', 'Created', 'Class ID', 'Sheet ID',
+  'Block'];
+const CLASSROOMS_BLOCK_COL = 17;   // Q: last, so a Classrooms tab made before it existed keeps every other column
 const ADMINS_HEADERS = ['Email', 'Note'];
 const SUMMARY_HEADERS = ['Name', 'Email', 'Days since last sign-out', 'Sign-outs', 'Late (unexcused)',
   'Very late (unexcused)', 'Late excused', 'Sign-outs per class day', 'Late unexcused %', 'Very late unexcused %'];
@@ -157,6 +160,7 @@ const MSG = {
   adminsOnly: 'This page is for administrators.',
   className: 'Give the class a name, up to 80 characters.',
   room: 'The room can be up to 20 characters.',
+  block: 'The block can be up to 10 letters or digits, for example CD.',
   teacherName: 'Add your name as students know it, up to 60 characters.',
   noStudents: 'Add at least one student to the roster.',
   tooManyStudents: 'A class can have up to 200 students.',
@@ -534,7 +538,7 @@ function tz_(req) {
 
 function classrooms_(req) {
   if (!req.memo.classrooms) {
-    req.memo.classrooms = rowsOf_(adminTab_(req, TAB_CLASSROOMS), 2, 16).map(function (v, i) {
+    req.memo.classrooms = rowsOf_(adminTab_(req, TAB_CLASSROOMS), 2, CLASSROOMS_BLOCK_COL).map(function (v, i) {
       return {
         row: i + 2,
         teacherName: str_(v[0]).trim(),
@@ -546,6 +550,7 @@ function classrooms_(req) {
         created: isDate_(v[13]) && isFinite(v[13].getTime()) ? v[13] : null,
         classId: str_(v[14]).trim(),
         sheetId: str_(v[15]).trim(),
+        block: blockCode_(v[16]),
       };
     }).filter(function (c) { return c.classId && c.sheetId; });
   }
@@ -571,6 +576,7 @@ function classInfo_(c) {
     sheetUrl: sheetUrl_(c.sheetId),
     studentCount: c.students,
     created: iso_(c.created),
+    block: c.block || '',
   };
 }
 
@@ -622,6 +628,7 @@ function readRoster_(req, ss) {
 function createClass_(req, user, body) {
   const name = requiredText_(body.name, MAX_CLASS_NAME, MSG.className);
   const room = optionalText_(body.room, MAX_ROOM, MSG.room);
+  const block = blockOf_(body.block);
   const teacherName = requiredText_(body.teacherName, MAX_TEACHER_NAME, MSG.teacherName);
   const students = cleanStudents_(body.students);
   // One ID per setup attempt, the same for every retry of it. Pages from before it was sent still work, unprotected.
@@ -649,7 +656,7 @@ function createClass_(req, user, body) {
     shareWith_(file, user.email, 'class sheet', ownerEmail_());
     cls = {
       row: 0, classId: classId, name: name, room: room, teacherName: teacherName, teacherEmail: user.email,
-      sheetId: sheetId, students: students.length, days: 0, created: new Date(now_().getTime()),
+      sheetId: sheetId, students: students.length, days: 0, created: new Date(now_().getTime()), block: block,
     };
     // Built: from here on, a retry only has to register it.
     if (requestId) writeCreateMark_(requestId, builtMark_(cls));
@@ -722,6 +729,7 @@ function builtMark_(cls) {
   return {
     email: cls.teacherEmail, state: 'built', at: now_().getTime(), classId: cls.classId, sheetId: cls.sheetId,
     name: cls.name, room: cls.room, teacherName: cls.teacherName, students: cls.students, created: cls.created.getTime(),
+    block: cls.block,
   };
 }
 
@@ -729,7 +737,7 @@ function classFromMark_(m) {
   return {
     row: 0, classId: str_(m.classId), name: str_(m.name), room: str_(m.room), teacherName: str_(m.teacherName),
     teacherEmail: str_(m.email), sheetId: str_(m.sheetId), students: Number(m.students) || 0, days: 0,
-    created: new Date(Number(m.created) || now_().getTime()),
+    created: new Date(Number(m.created) || now_().getTime()), block: blockCode_(m.block),
   };
 }
 
@@ -737,6 +745,23 @@ function requiredText_(value, max, message) {
   const s = typeof value === 'string' ? oneLine_(value) : '';
   if (!s || s.length > max) throw fail_('bad-request', message);
   return s;
+}
+
+/**
+ * The class's block from createClass: none, or a code such as "CD" (config.js's blocks name them; the script keeps
+ * whatever code the page sends, so a school can change its blocks without a new script version).
+ */
+function blockOf_(value) {
+  if (value == null || value === '') return '';
+  const code = typeof value === 'string' ? blockCode_(value) : '';
+  if (!code) throw fail_('bad-request', MSG.block);
+  return code;
+}
+
+/** A block code as kept: letters and digits only, in capitals, so "cd" or "C/D" typed in Classrooms reads as "CD". */
+function blockCode_(v) {
+  const code = str_(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return code.length <= MAX_BLOCK ? code : '';
 }
 
 function optionalText_(value, max, message) {
@@ -805,7 +830,14 @@ function appendClassroom_(req, cls) {
   sheet.appendRow([
     text_(cls.teacherName), text_(cls.teacherEmail), text_(cls.name), text_(cls.room), hyperlink_(sheetUrl_(cls.sheetId)),
     cls.students, 0, 0, 0, 0, 0, outNowFormula_(row), '', cls.created, text_(cls.classId), text_(cls.sheetId),
+    text_(cls.block),
   ]);
+  // A Classrooms tab made before Block existed gets its header the first time a class is added.
+  const head = sheet.getRange(1, CLASSROOMS_BLOCK_COL);
+  if (!str_(head.getValue()).trim()) {
+    head.setValue(CLASSROOMS_HEADERS[CLASSROOMS_BLOCK_COL - 1]);
+    head.setFontWeight('bold');
+  }
   req.memo.classrooms = null;
 }
 
