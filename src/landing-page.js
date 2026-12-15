@@ -2,8 +2,8 @@
 // teacher here (?next=), else to their class (the one whose block is on now or next today, src/blocks.js; else the
 // last one used on this device; else the first), else to setting one up. That includes an admin with no classes yet:
 // the setup page's header has Everyone out, and the Everyone out page has Set up a class. Without a session it shows
-// what OnTime does and the sign-in: Google's button, or in the demo a button per made-up account. Right after signing
-// in, a teacher with several classes and none on now or next today picks one.
+// what OnTime does and the sign-in: Google's button and a way into the demo (?demo=1), or in the demo a button per
+// made-up account. Right after signing in, a teacher with several classes and none on now or next today picks one.
 (function () {
   'use strict';
 
@@ -13,7 +13,8 @@
   const dom = {
     status: $('status'), error: $('error'), retryRow: $('retry-row'), retry: $('retry'),
     picker: $('picker'), pickerTitle: $('picker-title'), pickerList: $('picker-list'), pickerMore: $('picker-more'),
-    intro: $('intro'), signin: $('signin'), setupLink: $('setup-link'), demoReset: $('demo-reset'), sourceLink: $('source-link'),
+    intro: $('intro'), signin: $('signin'), setupLink: $('setup-link'), demoLink: $('demo-link'), demoReset: $('demo-reset'),
+    sourceLink: $('source-link'),
   };
 
   if (!UI || !Blocks) {
@@ -116,6 +117,8 @@
     if (ctx.demo) {
       dom.demoReset.hidden = false;
       dom.demoReset.addEventListener('click', () => UI.resetDemo(ctx));
+    } else {
+      dom.demoLink.hidden = false;   // the demo keeps its own session and data, apart from the live ones
     }
     dom.retry.addEventListener('click', checkSession);
 
