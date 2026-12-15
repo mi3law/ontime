@@ -1,6 +1,6 @@
 # OnTime
 
-Bathroom passes that keep their own time. OnTime replaces the paper sign-out sheet: the teacher taps a student's name when they leave and taps again when they come back. OnTime keeps the time, shows a live timer for everyone out, turns a student orange, then red, when they're taking too long, and logs every trip to the class's Google Sheet. School leaders see everyone out of class right now, across the school, on one page.
+Bathroom passes that keep their own time. OnTime replaces the paper sign-out sheet: the teacher taps a student's name when they leave and taps again when they come back. OnTime keeps the time, shows a live timer for everyone out, turns a student orange, then red, when they're taking too long, and logs every trip to the class's Google Sheet. Teachers and school leaders see everyone out of class right now, across the school, on one page.
 
 No server of our own and no database: static pages on GitHub Pages, one Apps Script web app, and Google Sheets in the school's Google Workspace, which is the only place student data lives. Teachers sign in with their school Google account.
 
@@ -13,8 +13,8 @@ No server of our own and no database: static pages on GitHub Pages, one Apps Scr
 
 With no script address in config.js, or with `?demo=1` added to a page's address (for example `https://mi3law.github.io/ontime/?demo=1`), OnTime runs as a demo: the real script runs inside the browser, against a stand-in for Google Sheets, with made-up classes, students and trips. In place of Google's button, the landing page has a sign-in button for each demo account:
 
-- **Ms. Rivera:** two classes, with students out right now. She's also an admin, so she can open the admin page.
-- **Mr. Chen:** one class.
+- **Ms. Rivera:** two classes, with students out right now. She's also an admin, so Everyone out shows her the admin sheet's link.
+- **Mr. Chen:** one class. He sees Everyone out too, but not the admin sheet.
 - **New Teacher:** no classes yet, to try setting one up.
 
 Nothing leaves the browser: the demo keeps its data in this browser's storage. A banner on every page says it's the demo, and its Reset link starts the demo over.
@@ -25,7 +25,7 @@ Nothing leaves the browser: the demo keeps its data in this browser's storage. A
 
 Click **Sign in with Google** and choose your school account. Google tells OnTime who you are and nothing else: OnTime never sees your mail, your Drive or your password. The sign-in lasts 12 hours on that device. **Sign out** ends it sooner; on a shared device, sign out at the end of the day.
 
-After signing in, a teacher with one class goes straight to it, a teacher with several goes to the last one used on that device (tap the class name at the top to switch), and a teacher with none goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the admin page has **Set up a class**.
+After signing in, a teacher with one class goes straight to it, a teacher with several goes to the last one used on that device (tap the class name at the top to switch), and a teacher with none goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the Everyone out page has **Set up a class**.
 
 ### Setting up a class
 
@@ -84,9 +84,9 @@ Summary and the student tabs are formulas over the Log, so they stay right after
 
 ## For administrators
 
-Everyone on the admin sheet's Admins tab can open the admin page (**Everyone out** in the header): every student out of class right now, school-wide, longest first, coloured as on the class page, with a search by student, teacher, class or room. It refreshes every 30 seconds. Anyone else sees "This page is for administrators."
+Teachers (anyone with a class in OnTime) and everyone on the admin sheet's Admins tab can open **Everyone out** from the header: every student out of class right now, school-wide, longest first, coloured as on the class page, with a search by student, teacher, class or room. It refreshes every 30 seconds. Anyone else sees "This page is for teachers and administrators."
 
-The admin sheet, "OnTime Admin", is in the OnTime folder, which is shared with the admins:
+Only admins get the admin sheet: the Everyone out page shows them its link, and the script gives it to no one else. The admin sheet, "OnTime Admin", is in the OnTime folder, which is shared with the admins:
 
 | Tab | What it holds |
 | --- | --- |

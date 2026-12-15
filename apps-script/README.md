@@ -7,10 +7,11 @@ Setting it up takes about 15 minutes and needs no programming. You do it once. A
 ## What the script stores, and who sees what
 
 - **One Drive folder, `OnTime`,** owned by the account that runs the script. In it:
-  - **OnTime Admin**, a sheet with four tabs: Signed out now (every student out of class right now, school-wide), Classrooms (one row per class, with its totals), Admins (who may open the admin page) and Settings (the late times and the close-out time).
+  - **OnTime Admin**, a sheet with four tabs: Signed out now (every student out of class right now, school-wide), Classrooms (one row per class, with its totals), Admins (who gets the admin sheet) and Settings (the late times and the close-out time).
   - **Classes**, a folder with one sheet per class: Summary, Log (every trip), Roster, Days, and one tab per student.
 - **Teachers** sign in with their school Google account. Each one sees only their own classes: the script shares each class sheet with its teacher as Editor, and answers a teacher only about their own classes.
-- **Admins** (everyone listed in the Admins tab) can open the admin page, which shows every student out of class. The script also shares the whole `OnTime` folder with them, so they can open every sheet.
+- **Teachers and admins** can open the Everyone out page, which shows every student out of class right now. A teacher is anyone with a class in OnTime; admins are everyone listed in the Admins tab.
+- **Only admins get the admin sheet.** The script sends its link to admins alone, and shares the whole `OnTime` folder with them, so they can open every sheet.
 - **Students** never sign in and see nothing.
 - **Nothing leaves the school's Google account.** The script asks Google whether each sign-in is real (that's the only outside call) and keeps nothing anywhere else. Its settings live in Script properties, never in the code, so no email address or secret is ever in the repository.
 - **The sign-in check.** When a teacher signs in, the page gets a token from Google proving who they are (it gives no access to their files). The script checks it with Google, then gives the page its own session, valid for 12 hours, so Google is asked only once per sign-in.
@@ -104,9 +105,9 @@ This keeps the same `/exec` address. Don't use "New deployment" for an update: t
 
 ## Adding or removing admins
 
-- **To add an admin,** type their email in column A of the admin sheet's **Admins** tab (column B is for a note, such as "Dean, grade 10"). They can open the admin page straight away. Then, in the script editor, choose **shareWithAdmins** in the function list and click **Run**: it shares the `OnTime` folder with everyone on the Admins tab, so they can open every class sheet too. Google emails them the link.
-- **To remove an admin,** delete their row. They lose the admin page at once. `shareWithAdmins` never removes anyone, so also remove them from the folder's sharing in Drive (right-click `OnTime`, **Share**).
-- An admin's personal Google account (not a school one) can open the folder and the sheets once they're shared with it, if the school allows sharing outside the school. It can't sign in to the admin page: OnTime's sign-in lets only school accounts in. If the school doesn't allow sharing outside, `shareWithAdmins` logs that the share failed and carries on.
+- **To add an admin,** type their email in column A of the admin sheet's **Admins** tab (column B is for a note, such as "Dean, grade 10"). The Everyone out page shows them the admin sheet's link straight away. Then, in the script editor, choose **shareWithAdmins** in the function list and click **Run**: it shares the `OnTime` folder with everyone on the Admins tab, so they can open every class sheet too. Google emails them the link.
+- **To remove an admin,** delete their row. They lose the admin sheet's link at once (and Everyone out too, unless they have a class). `shareWithAdmins` never removes anyone, so also remove them from the folder's sharing in Drive (right-click `OnTime`, **Share**).
+- An admin's personal Google account (not a school one) can open the folder and the sheets once they're shared with it, if the school allows sharing outside the school. It can't sign in to OnTime's pages: OnTime's sign-in lets only school accounts in. If the school doesn't allow sharing outside, `shareWithAdmins` logs that the share failed and carries on.
 
 ## Changing the late times or the close-out time
 
@@ -150,7 +151,7 @@ Everything belongs to the account that runs the script, so move it to a school r
 | "Google didn't confirm this sign-in. Try signing in again." | Usually a sign-in that took too long: sign in again. If it happens every time, `GOOGLE_CLIENT_ID` doesn't match `googleClientId` in `config.js`: copy it again, exactly. |
 | "Sign in with your school Google account." | The account isn't from `ALLOWED_DOMAIN`. Check the property is the part after the @ in a school email, with no spaces. |
 | "Your sign-in has run out. Sign in again." | Normal after 12 hours. Changes still waiting on the device are sent once the teacher signs in again. |
-| "This page is for administrators." | Add the email to the Admins tab. |
+| "This page is for teachers and administrators." | The account has no class in OnTime and isn't on the Admins tab. Set up a class, or add the email to the Admins tab. |
 | "OnTime is busy with another change." | Another request held the lock for over 15 seconds. The class page retries by itself; if it keeps happening, look at the Executions page for slow runs. |
 | "OnTime is still creating this class." | The first try at creating it is still building the sheet (a big class takes a while). Wait a minute, then open your classes: it will be there. |
 | "The OnTime Admin sheet has no "…" tab." (Classrooms, Signed out now or Admins) | Someone renamed or deleted the tab. **Don't run setup first:** it would make an empty tab, and Classrooms and Signed out now are OnTime's only list of classes and of students out. If it was renamed, rename it back, exactly. If it was deleted, undo (Ctrl+Z, or Cmd+Z on a Mac) right away; otherwise open **File**, **Version history**, **See version history**, pick the last version that has the tab, and **Make a copy**. In the copy, right-click the tab, **Copy to**, **Existing spreadsheet**, and choose `OnTime Admin`. Then, in `OnTime Admin`, delete any empty tab with that name and rename "Copy of …" to the exact original name. |
@@ -179,7 +180,7 @@ Every call is a `POST` to the `/exec` address with a `text/plain` body of JSON (
 | `tripIn` | `classId`, `eventId`, `at` | `trip` (closed) | the class's teacher |
 | `tripUpdate` | `classId`, `eventId`, `excused?`, `comment?` (up to 500) | `trip` (closed) | the class's teacher |
 | `tripUndo` | `classId`, `eventId`, `reopen?` | `undone: "out" \| "in" \| "none"` | the class's teacher |
-| `getOut` | | `rows: [{ eventId, classId, name, email, teacherName, className, room, outAt }]` (oldest first), `thresholds`, `adminSheetUrl` | admins |
+| `getOut` | | `rows: [{ eventId, classId, name, email, teacherName, className, room, outAt }]` (oldest first), `thresholds`, `adminSheetUrl` (admins only) | teachers (anyone with a class) and admins |
 
 Shapes:
 

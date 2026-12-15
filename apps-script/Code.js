@@ -10,8 +10,9 @@
  * What it keeps, all in one Drive folder owned by the script's account:
  *   OnTime/OnTime Admin   Signed out now (everyone out right now), Classrooms (one row per class), Admins, Settings
  *   OnTime/Classes/       one sheet per class: Summary, Log, Roster, Days, then one tab per student
- * Teachers see only their own classes (each class sheet is shared with its teacher); admins, listed in the Admins tab,
- * see everything (the folder is shared with them). Students see nothing.
+ * Teachers see their own classes (each class sheet is shared with its teacher) and, on the Everyone out page, who is
+ * out of class right now school-wide; admins, listed in the Admins tab, see everything, the admin sheet included (the
+ * folder is shared with them). Students see nothing.
  *
  * Script properties (Project Settings > Script properties); no address, email or secret is written in this file:
  *   GOOGLE_CLIENT_ID   required. The googleClientId from config.js; sign-in tokens must be issued for it.
@@ -154,7 +155,7 @@ const MSG = {
   commentText: 'A comment must be text.',
   commentLength: 'A comment can be up to 500 characters.',
   tooLateToUndo: "This trip can't be undone any more; edit it in the Log.",
-  adminsOnly: 'This page is for administrators.',
+  teachersAndAdmins: 'This page is for teachers and administrators.',
   className: 'Give the class a name, up to 80 characters.',
   room: 'The room can be up to 20 characters.',
   teacherName: 'Add your name as students know it, up to 60 characters.',
@@ -1544,17 +1545,21 @@ function outNowFormula_(row) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// getOut (admins): everyone out of class now, school-wide
+// getOut (teachers and admins): everyone out of class now, school-wide. A teacher is anyone with a class in OnTime.
+// Only admins get the admin sheet's link: the sheet stays theirs alone.
 
 function getOut_(req, user) {
-  if (!isAdmin_(req, user.email)) throw fail_('forbidden', MSG.adminsOnly);
+  const isAdmin = isAdmin_(req, user.email);
+  if (!isAdmin && !classesFor_(req, user.email).length) throw fail_('forbidden', MSG.teachersAndAdmins);
   const rows = openRows_(adminTab_(req, TAB_OPEN)).filter(function (r) { return r.eventId; }).map(function (r) {
     return {
       eventId: r.eventId, classId: r.classId, name: r.name, email: r.email, teacherName: r.teacherName,
       className: r.className, room: r.room, outAt: iso_(r.outAt),
     };
   });
-  return { rows: sortByOut_(rows), thresholds: thresholds_(req), adminSheetUrl: adminSs_(req).getUrl() };
+  const answer = { rows: sortByOut_(rows), thresholds: thresholds_(req) };
+  if (isAdmin) answer.adminSheetUrl = adminSs_(req).getUrl();
+  return answer;
 }
 
 // ------------------------------------------------------------------------------------------------

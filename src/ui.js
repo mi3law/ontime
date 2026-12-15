@@ -371,8 +371,9 @@
 
   // ---------------------------------------------------------------------------------------------
   // Header: the app's mark, the page title (on the class page, a button that opens the class list), then Open sheet,
-  // the sync status, Everyone out (admins) and Sign out. opts: { title, classes, currentClassId, isAdmin, sheetUrl,
-  // sync (show the status line), links: [{ label, href }] }. Returns { root, sync, update(opts) }.
+  // the sync status, Everyone out (admins, and teachers: anyone with a class) and Sign out. opts: { title, classes,
+  // currentClassId, isAdmin, isTeacher, sheetUrl, sync (show the status line), links: [{ label, href }] }. Returns
+  // { root, sync, update(opts) }.
 
   function sortClasses(classes) {
     return classes.slice().sort((a, b) => str(a.name).localeCompare(str(b.name), undefined, { numeric: true, sensitivity: 'base' }));
@@ -449,7 +450,7 @@
       addKids(actions, [
         o.sheetUrl ? sheetLink(ctx, o.sheetUrl, 'Open sheet', 'top-link') : null,
         o.sync ? sync : null,
-        o.isAdmin && ctx.page !== 'admin' ? el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out') : null,
+        (o.isAdmin || o.isTeacher) && ctx.page !== 'admin' ? el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out') : null,
         (o.links || []).map(l => el('a', { class: 'top-link', href: l.href }, str(l.label))),
         ctx.api && ctx.api.getSession() ? el('button', { type: 'button', class: 'top-link', onclick: () => signOut(ctx) }, 'Sign out') : null,
       ]);

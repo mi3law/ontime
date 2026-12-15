@@ -33,10 +33,10 @@
       <p class="actions-row"><button type="button" id="load-retry" class="button">Try again</button></p>
     </div>
 
-    <section id="not-admin" class="notice-box" aria-labelledby="not-admin-title" hidden>
-      <h2 id="not-admin-title">This page is for administrators.</h2>
-      <p>If you need it, ask an OnTime admin to add your school email to the Admins tab of the admin sheet.</p>
-      <p class="actions-row"><a id="home-link" class="button" href="index.html">Go to your classes</a></p>
+    <section id="not-allowed" class="notice-box" aria-labelledby="not-allowed-title" hidden>
+      <h2 id="not-allowed-title">This page is for teachers and administrators.</h2>
+      <p>It opens once you have a class in OnTime. Administrators are added by an OnTime admin.</p>
+      <p class="actions-row"><a id="setup-link" class="button" href="setup.html">Set up a class</a></p>
     </section>
 
     <div id="admin-view" class="admin-view" hidden>
@@ -60,8 +60,11 @@
       <p id="nobody" class="empty" hidden>Nobody is out of class right now.</p>
 
       <p id="updated" class="hint updated"></p>
-      <p class="admin-sheet"><span id="sheet-slot"></span></p>
-      <p class="hint">The admin sheet's Classrooms tab has every class, its sheet and its totals. This page only shows who is out, and changes nothing.</p>
+      <div id="admin-only" hidden>
+        <p class="admin-sheet"><span id="sheet-slot"></span></p>
+        <p class="hint">The admin sheet's Classrooms tab has every class, its sheet and its totals.</p>
+      </div>
+      <p class="hint">This page only shows who is out, and changes nothing.</p>
     </div>
   </main>
 </body>

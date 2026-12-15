@@ -98,6 +98,41 @@ test('admin page: Set up a class for an admin with no classes, Your classes for 
   assert.ok(links(setup).some(([label, href]) => label === 'Everyone out' && href === 'admin.html'));
 });
 
+test('Everyone out: teachers see the list too, but only admins get the admin sheet; no class and not an admin, no list', async () => {
+  const s = classScript({ 'Ana Diaz': 5, 'Ben Okafor': 9 });
+  const open = session => openPage('admin.html', { script: s.script, clock: s.clock, session });
+  const names = p => p.$('out-rows').children.map(tr => p.text(tr.querySelector('.who')));
+  const sheetLink = p => p.$('sheet-slot').querySelector('a');
+
+  const admin = await open(ADMIN);
+  assert.deepEqual(names(admin), ['Ben Okafor', 'Ana Diaz']);
+  assert.equal(admin.$('admin-only').hidden, false);
+  assert.ok(sheetLink(admin), 'the admin gets the admin sheet link');
+
+  const teacher = await open(RIVERA);
+  assert.equal(teacher.$('not-allowed').hidden, true);
+  assert.equal(teacher.$('admin-view').hidden, false);
+  assert.deepEqual(names(teacher), ['Ben Okafor', 'Ana Diaz']);
+  assert.equal(teacher.$('admin-only').hidden, true, 'no admin sheet for a teacher');
+  assert.equal(sheetLink(teacher), null);
+
+  const nobody = 'new.teacher@school.test';
+  s.script.addUser(nobody, 'New Teacher', false);
+  const none = await open(nobody);
+  assert.equal(none.$('not-allowed').hidden, false);
+  assert.equal(none.$('admin-view').hidden, true);
+  assert.equal(none.$('setup-link').href, 'setup.html');
+
+  // A teacher who isn't an admin finds Everyone out in the class page's header, and on the setup page.
+  const links = p => p.doc.querySelectorAll('.top-link').filter(a => a.tagName === 'A').map(a => [p.text(a), a.href]);
+  const cls = await openPage('class.html', { search: '?c=' + s.classId, script: s.script, clock: s.clock, session: RIVERA });
+  assert.ok(links(cls).some(([label, href]) => label === 'Everyone out' && href === 'admin.html'));
+  const setup = await openPage('setup.html', { script: s.script, clock: s.clock, session: RIVERA });
+  assert.ok(links(setup).some(([label, href]) => label === 'Everyone out' && href === 'admin.html'));
+  const newSetup = await openPage('setup.html', { script: s.script, clock: s.clock, session: nobody });
+  assert.ok(!links(newSetup).some(([label]) => label === 'Everyone out'), 'no Everyone out before the first class');
+});
+
 // ---------------------------------------------------------------------------------------------
 // Taps
 

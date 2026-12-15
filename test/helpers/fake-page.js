@@ -286,6 +286,8 @@ function fakeStorage() {
 // A stand-in for OnTime's script (apps-script/Code.js), answering as its API does (PRD "Script API"). Small on
 // purpose: the real script has its own tests. Tests may answer a request themselves with script.intercept.
 
+const ADMIN_SHEET_URL = 'https://docs.google.com/spreadsheets/d/admin-sheet/edit';
+
 function fakeScript(clock) {
   const s = {
     clock,
@@ -378,8 +380,10 @@ function fakeScript(clock) {
         return ok({ class: info(c) });
       }
       case 'getOut': {
-        if (!s.users.get(email).isAdmin) return fail('forbidden', 'This page is for administrators.');
-        return ok({ rows: s.openTrips().map(t => Object.assign(open(t), { teacherName: s.classes.find(c => c.classId === t.classId).teacherName, room: '' })), thresholds: s.thresholds });
+        const isAdmin = s.users.get(email).isAdmin;
+        if (!isAdmin && !s.classes.some(c => c.teacherEmail === email)) return fail('forbidden', 'This page is for teachers and administrators.');
+        const rows = s.openTrips().map(t => Object.assign(open(t), { teacherName: s.classes.find(c => c.classId === t.classId).teacherName, room: '' }));
+        return ok(Object.assign({ rows, thresholds: s.thresholds }, isAdmin ? { adminSheetUrl: ADMIN_SHEET_URL } : {}));
       }
       default: return fail('bad-request', 'Unknown action.');
     }
