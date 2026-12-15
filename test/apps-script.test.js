@@ -2036,7 +2036,7 @@ t("tripUndo refuses trips signed in more than 30 minutes ago or closed automatic
 // ------------------------------------------------------------------------------------------------
 // getOut
 
-t('getOut is for admins: every open trip in the school, oldest first', () => {
+t('getOut is for teachers and admins: every open trip in the school, oldest first; the admin sheet link for admins only', () => {
   const b = loadBackend();
   const pat = teacher(b);
   const a = newClass(b, pat).cls;
@@ -2049,11 +2049,16 @@ t('getOut is for admins: every open trip in the school, oldest first', () => {
   b.advance(MIN);
   const ben = ok(b, out(b, pat, a, 'ben.best@school.test')).trip;
   tab(b, adminId(b), 'Signed out now').appendRow(['Written by hand', 'hand@school.test']);
-  fails(call(b, pat, 'getOut'), 'forbidden');
+  // Someone with no class and not on the Admins tab (a student, say) gets nothing.
+  fails(call(b, teacher(b, 'no.class@school.test', 'No Class'), 'getOut'), 'forbidden', 'This page is for teachers and administrators.');
   const admin = teacher(b, 'admin@school.test', 'Admin');
   const r = ok(b, call(b, admin, 'getOut'));
   const row = (trip, cls, teacherName) => ({ eventId: trip.eventId, classId: cls.classId, name: trip.name, email: trip.email, teacherName, className: cls.name, room: cls.room, outAt: trip.outAt });
   assert.deepEqual(r.rows, [row(xavi, c, 'Mr. Other'), row(ann, a, 'Ms. Teacher'), row(ben, a, 'Ms. Teacher')]);
+  // A teacher sees the same list, every class's, but not the admin sheet.
+  const seen = ok(b, call(b, pat, 'getOut'));
+  assert.deepEqual(seen.rows, r.rows);
+  assert.equal('adminSheetUrl' in seen, false, 'only admins get the admin sheet link');
   assert.equal(xavi.outAt, iso(t0 + MIN - 9 * MIN));
   assert.deepEqual(r.thresholds, { lateMinutes: 7, veryLateMinutes: 14 });
   assert.equal(r.adminSheetUrl, adminUrl(b));

@@ -338,6 +338,7 @@
       classes: classes ? classes.map(c => ({ classId: c.classId, name: c.name, room: c.room, block: Blocks.codeOf(c.block) })) : null,
       currentClassId: state.classId,
       isAdmin: state.isAdmin,
+      isTeacher: !!(classes && classes.length),
       sheetUrl: info ? str(info.sheetUrl) : '',
       sync: true,
     };

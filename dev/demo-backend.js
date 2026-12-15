@@ -12,7 +12,7 @@
 
   const STATE_KEY = 'ontime.demo.state';
   const PREFIX = 'ontime.demo.';
-  const VERSION = 2;   // bump when the seed changes, so browsers holding an older demo start fresh
+  const VERSION = 3;   // bump when the seed changes, so browsers holding an older demo start fresh
   const TZ = 'Asia/Kuwait';
   const OWNER = 'owner@demo.school';
   const DOMAIN = 'demo.school';

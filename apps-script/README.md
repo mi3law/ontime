@@ -7,10 +7,11 @@ Setting it up takes about 15 minutes and needs no programming. You do it once. A
 ## What the script stores, and who sees what
 
 - **One Drive folder, `OnTime`,** owned by the account that runs the script. In it:
-  - **OnTime Admin**, a sheet with four tabs: Signed out now (every student out of class right now, school-wide), Classrooms (one row per class, with its totals), Admins (who may open the admin page) and Settings (the late times and the close-out time).
+  - **OnTime Admin**, a sheet with four tabs: Signed out now (every student out of class right now, school-wide), Classrooms (one row per class, with its totals), Admins (who gets the admin sheet) and Settings (the late times and the close-out time).
   - **Classes**, a folder with one sheet per class: Summary, Log (every trip), Roster, Days, and one tab per student.
 - **Teachers** sign in with their school Google account. Each one sees only their own classes: the script shares each class sheet with its teacher as Editor, and answers a teacher only about their own classes.
-- **Admins** (everyone listed in the Admins tab) can open the admin page, which shows every student out of class. The script also shares the whole `OnTime` folder with them, so they can open every sheet.
+- **Teachers and admins** can open the Everyone out page, which shows every student out of class right now. A teacher is anyone with a class in OnTime; admins are everyone listed in the Admins tab.
+- **Only admins get the admin sheet.** The script sends its link to admins alone, and shares the whole `OnTime` folder with them, so they can open every sheet.
 - **Students** never sign in and see nothing.
 - **One more sheet, outside that folder: `OnTime Passwords (keep private)`,** in this account's My Drive and shared with no one. It holds the OnTime passwords of teachers who sign in without Google (see "Giving a teacher a password"). It's kept apart because the `OnTime` folder is shared with every admin, and protecting a tab only stops edits: anyone who can open a sheet can read all of it.
 - **Nothing leaves the school's Google account.** The script asks Google whether each sign-in is real (that's the only outside call) and keeps nothing anywhere else. Its settings live in Script properties, never in the code, so no email address or secret is ever in the repository.
@@ -105,9 +106,9 @@ This keeps the same `/exec` address. Don't use "New deployment" for an update: t
 
 ## Adding or removing admins
 
-- **To add an admin,** type their email in column A of the admin sheet's **Admins** tab (column B is for a note, such as "Dean, grade 10"). They can open the admin page straight away. Then, in the script editor, choose **shareWithAdmins** in the function list and click **Run**: it shares the `OnTime` folder with everyone on the Admins tab, so they can open every class sheet too. Google emails them the link.
-- **To remove an admin,** delete their row. They lose the admin page at once. `shareWithAdmins` never removes anyone, so also remove them from the folder's sharing in Drive (right-click `OnTime`, **Share**).
-- An admin's personal Google account (not a school one) can open the folder and the sheets once they're shared with it, if the school allows sharing outside the school. It can't sign in to the admin page: OnTime's sign-in lets only school accounts in. If the school doesn't allow sharing outside, `shareWithAdmins` logs that the share failed and carries on.
+- **To add an admin,** type their email in column A of the admin sheet's **Admins** tab (column B is for a note, such as "Dean, grade 10"). The Everyone out page shows them the admin sheet's link straight away. Then, in the script editor, choose **shareWithAdmins** in the function list and click **Run**: it shares the `OnTime` folder with everyone on the Admins tab, so they can open every class sheet too. Google emails them the link.
+- **To remove an admin,** delete their row. They lose the admin sheet's link at once (and Everyone out too, unless they have a class). `shareWithAdmins` never removes anyone, so also remove them from the folder's sharing in Drive (right-click `OnTime`, **Share**).
+- An admin's personal Google account (not a school one) can open the folder and the sheets once they're shared with it, if the school allows sharing outside the school. It can't sign in to OnTime's pages: OnTime's sign-in lets only school accounts in. If the school doesn't allow sharing outside, `shareWithAdmins` logs that the share failed and carries on.
 
 ## Giving a teacher a password
 
@@ -171,7 +172,7 @@ Everything belongs to the account that runs the script, so move it to a school r
 | "Google didn't confirm this sign-in. Try signing in again." | Usually a sign-in that took too long: sign in again. If it happens every time, `GOOGLE_CLIENT_ID` doesn't match `googleClientId` in `config.js`: copy it again, exactly. |
 | "Sign in with your school Google account." | The account isn't from `ALLOWED_DOMAIN`. Check the property is the part after the @ in a school email, with no spaces. |
 | "Your sign-in has run out. Sign in again." | Normal after 12 hours. Changes still waiting on the device are sent once the teacher signs in again. |
-| "This page is for administrators." | Add the email to the Admins tab. |
+| "This page is for teachers and administrators." | The account has no class in OnTime and isn't on the Admins tab. Set up a class, or add the email to the Admins tab. |
 | "Password sign-in isn't turned on for OnTime." | No row in the Passwords sheet works yet, or setup hasn't made the sheet (a deployment from before 0.2.0). Run **setup**, then add the teacher's row ("Giving a teacher a password"). |
 | "That email and password don't match." | The email has no working row in the Passwords sheet, or the password is different. Run **setup** and read its line on password sign-in: it lists rows that don't work. Spaces before and after a password don't count; capitals do. |
 | "Too many wrong passwords for this email." | Five wrong tries in 10 minutes. It unlocks by itself within 10 minutes; Google sign-in still works meanwhile. If it keeps happening, someone may be guessing: give the teacher a new password. |
@@ -206,7 +207,7 @@ Every call is a `POST` to the `/exec` address with a `text/plain` body of JSON (
 | `tripIn` | `classId`, `eventId`, `at` | `trip` (closed) | the class's teacher |
 | `tripUpdate` | `classId`, `eventId`, `excused?`, `comment?` (up to 500) | `trip` (closed) | the class's teacher |
 | `tripUndo` | `classId`, `eventId`, `reopen?` | `undone: "out" \| "in" \| "none"` | the class's teacher |
-| `getOut` | | `rows: [{ eventId, classId, name, email, teacherName, className, room, outAt }]` (oldest first), `thresholds`, `adminSheetUrl` | admins |
+| `getOut` | | `rows: [{ eventId, classId, name, email, teacherName, className, room, outAt }]` (oldest first), `thresholds`, `adminSheetUrl` (admins only) | teachers (anyone with a class) and admins |
 
 Shapes:
 

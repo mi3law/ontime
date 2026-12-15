@@ -116,15 +116,21 @@ t('right now: Period 3 has three out (2, 9, 16 min), Period 5 one (40 min), Biol
   assert.equal(bio.roster.length, 22);
 });
 
-t('getOut shows Rivera all six students out, oldest first; Chen may not see it', async () => {
+t('getOut shows Rivera all six students out, oldest first; Chen, a teacher, sees them too but not the admin sheet', async () => {
   const { demo, clock } = await seeded();
   const r = await signIn(demo, RIVERA);
   const all = await ask(demo, r.session.token, 'getOut');
   assert.equal(all.ok, true, JSON.stringify(all));
   assert.deepEqual(all.rows.map(x => Math.round((clock.now - Date.parse(x.outAt)) / MIN)), [40, 16, 15, 9, 5, 2]);
   assert.deepEqual(all.rows.map(x => x.className), ['English 11, Period 5', 'English 10, Period 3', 'Biology, Period 2', 'English 10, Period 3', 'Biology, Period 2', 'English 10, Period 3']);
+  assert.ok(all.adminSheetUrl, 'the admin gets the admin sheet link');
   const c = await signIn(demo, CHEN);
-  assert.equal((await ask(demo, c.session.token, 'getOut')).code, 'forbidden');
+  const chen = await ask(demo, c.session.token, 'getOut');
+  assert.equal(chen.ok, true, JSON.stringify(chen));
+  assert.deepEqual(chen.rows, all.rows);
+  assert.equal('adminSheetUrl' in chen, false, 'only admins get the admin sheet link');
+  const n = await signIn(demo, NEW);
+  assert.equal((await ask(demo, n.session.token, 'getOut')).code, 'forbidden', 'no class yet, not an admin: no list');
 });
 
 t('each class has ten earlier class days of closed trips with a realistic mix', async () => {

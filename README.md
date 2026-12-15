@@ -1,6 +1,6 @@
 # OnTime
 
-Bathroom passes that keep their own time. OnTime replaces the paper sign-out sheet: the teacher taps a student's name when they leave and taps again when they come back. OnTime keeps the time, shows a live timer for everyone out, turns a student orange, then red, when they're taking too long, and logs every trip to the class's Google Sheet. School leaders see everyone out of class right now, across the school, on one page.
+Bathroom passes that keep their own time. OnTime replaces the paper sign-out sheet: the teacher taps a student's name when they leave and taps again when they come back. OnTime keeps the time, shows a live timer for everyone out, turns a student orange, then red, when they're taking too long, and logs every trip to the class's Google Sheet. Teachers and school leaders see everyone out of class right now, across the school, on one page.
 
 No server of our own and no database: static pages on GitHub Pages, one Apps Script web app, and Google Sheets in the school's Google Workspace, which is the only place student data lives. Teachers sign in with their school Google account.
 
@@ -13,8 +13,8 @@ No server of our own and no database: static pages on GitHub Pages, one Apps Scr
 
 With no script address in config.js, or with `?demo=1` added to a page's address (for example `https://mi3law.github.io/ontime/?demo=1`), OnTime runs as a demo: the real script runs inside the browser, against a stand-in for Google Sheets, with made-up classes, students and trips. In place of Google's button, the landing page has a sign-in button for each demo account:
 
-- **Ms. Rivera:** two classes, with students out right now. She's also an admin, so she can open the admin page.
-- **Mr. Chen:** one class.
+- **Ms. Rivera:** two classes, with students out right now. She's also an admin, so Everyone out shows her the admin sheet's link.
+- **Mr. Chen:** one class. He sees Everyone out too, but not the admin sheet.
 - **New Teacher:** no classes yet, to try setting one up.
 
 Under them, **Sign in with an OnTime password** works too: every demo account's password is `ontime-demo`.
@@ -29,7 +29,7 @@ Click **Sign in with Google** and choose your school account. Google tells OnTim
 
 **On a phone that isn't signed in to your school Google account,** use an OnTime password instead: tap **Sign in with an OnTime password** under Google's button, type your school email and the password an OnTime admin gave you, and tap **Sign in**. On your own phone, tick **Keep me signed in on this device for 30 days** so you don't type it every day. The password is sent to OnTime once and never kept on the phone. Five wrong passwords within 10 minutes lock password sign-in for your email for 10 minutes (Google sign-in still works). If an admin changes or removes your password, every device that used it is signed out.
 
-After signing in, a teacher with one class goes straight to it, and a teacher with several goes to the class whose block is on now: between blocks, the next of their classes today. After their last class of the day, OnTime opens the last class used on that device or, right after signing in, asks which class. Tap the class name at the top to switch. A teacher with no classes goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the admin page has **Set up a class**.
+After signing in, a teacher with one class goes straight to it, and a teacher with several goes to the class whose block is on now: between blocks, the next of their classes today. After their last class of the day, OnTime opens the last class used on that device or, right after signing in, asks which class. Tap the class name at the top to switch. A teacher with no classes goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the Everyone out page has **Set up a class**.
 
 ### Putting OnTime on your phone or computer
 
@@ -102,9 +102,9 @@ Summary and the student tabs are formulas over the Log, so they stay right after
 
 ## For administrators
 
-Everyone on the admin sheet's Admins tab can open the admin page (**Everyone out** in the header): every student out of class right now, school-wide, longest first, coloured as on the class page, with a search by student, teacher, class or room. It refreshes every 30 seconds. Anyone else sees "This page is for administrators."
+Teachers (anyone with a class in OnTime) and everyone on the admin sheet's Admins tab can open **Everyone out** from the header: every student out of class right now, school-wide, longest first, coloured as on the class page, with a search by student, teacher, class or room. It refreshes every 30 seconds. Anyone else sees "This page is for teachers and administrators."
 
-The admin sheet, "OnTime Admin", is in the OnTime folder, which is shared with the admins:
+Only admins get the admin sheet: the Everyone out page shows them its link, and the script gives it to no one else. The admin sheet, "OnTime Admin", is in the OnTime folder, which is shared with the admins:
 
 | Tab | What it holds |
 | --- | --- |
@@ -144,7 +144,7 @@ Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every shee
 | [index.html](index.html), [src/landing-page.js](src/landing-page.js) | The landing page and sign-in; takes a signed-in teacher to their class |
 | [setup.html](setup.html), [src/setup-page.js](src/setup-page.js) | Setting up a class: its details, the roster paste and preview, and creating the sheet |
 | [class.html](class.html), [src/class-page.js](src/class-page.js) | The teacher's home: Out now, search, the roster, timers, the late panel and undo |
-| [admin.html](admin.html), [src/admin-page.js](src/admin-page.js) | Everyone out now, for admins |
+| [admin.html](admin.html), [src/admin-page.js](src/admin-page.js) | Everyone out now, for teachers and admins; the admin sheet's link for admins only |
 | [config.js](config.js) | The only settings: the app and school name, the Google client ID, the script's address, the day's blocks and the source link |
 | [styles.css](styles.css), [assets/](assets/) | The look, the same as CensorSearch's and the CAPS AI Terminal Booking page's: school blue, white words, gold for what you can tap, and the school's globe. Mobile-first, large tap targets, and status colours that always come with a word. Also the stopwatch icon, and the app icons drawn from it for home screens and installed apps |
 | [manifest.webmanifest](manifest.webmanifest) | What a phone or computer needs to add OnTime as an app: its name, icons, colours and the page its icon opens |

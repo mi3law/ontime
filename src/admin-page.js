@@ -1,7 +1,8 @@
-// The admin page (admin.html): every student out of class right now, school-wide, longest out first, read-only. The
-// list comes from the script's getOut (the admin sheet's Signed out now tab), refreshed every 30 seconds while the
-// page is on screen; the times and colours move every second here. Only emails on the Admins tab get the list: the
-// script decides, and anyone else sees a plain message.
+// The Everyone out page (admin.html): every student out of class right now, school-wide, longest out first, read-only.
+// The list comes from the script's getOut (the admin sheet's Signed out now tab), refreshed every 30 seconds while the
+// page is on screen; the times and colours move every second here. Teachers (anyone with a class) and the emails on the
+// Admins tab get the list, but only admins get the admin sheet's link: the script decides, and anyone else sees a
+// plain message.
 (function () {
   'use strict';
 
@@ -11,7 +12,7 @@
   const $ = id => document.getElementById(id);
   const dom = {
     top: $('top'), status: $('status'), loadError: $('load-error'), loadErrorText: $('load-error-text'), loadRetry: $('load-retry'),
-    notAdmin: $('not-admin'), homeLink: $('home-link'),
+    notAllowed: $('not-allowed'), setupLink: $('setup-link'), adminOnly: $('admin-only'),
     view: $('admin-view'), counts: $('counts'), search: $('search'), searchHint: $('search-hint'), refreshError: $('refresh-error'),
     tableWrap: $('table-wrap'), rows: $('out-rows'), nobody: $('nobody'), updated: $('updated'), sheetSlot: $('sheet-slot'),
   };
@@ -108,10 +109,13 @@
     }
   }
 
+  // Admins only: the script sends the admin sheet's address to no one else.
   function showSheetLink() {
     if (!state.sheetUrl || dom.sheetSlot.childNodes.length) return;
     const link = UI.sheetLink(state.ctx, state.sheetUrl, 'Open the admin sheet', 'button');
-    if (link) dom.sheetSlot.replaceChildren(link);
+    if (!link) return;
+    dom.sheetSlot.replaceChildren(link);
+    dom.adminOnly.hidden = false;
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -150,7 +154,7 @@
       setStatus('');
       dom.view.hidden = true;
       dom.loadError.hidden = true;
-      dom.notAdmin.hidden = false;
+      dom.notAllowed.hidden = false;
       return;
     }
     if (code === 'auth') {
@@ -183,7 +187,7 @@
     state.api = ctx.api;
     const session = UI.requireSession(ctx, { next: 'admin.html' + location.search });
     if (!session) return;
-    dom.homeLink.href = UI.pageUrl(ctx, 'index.html');
+    dom.setupLink.href = UI.pageUrl(ctx, 'setup.html');
 
     state.header = UI.header(ctx, { title: 'Everyone out', isAdmin: !!(session.user && session.user.isAdmin) });
     dom.top.replaceWith(state.header.root);

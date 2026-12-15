@@ -436,9 +436,10 @@
 
   // ---------------------------------------------------------------------------------------------
   // Header: the app's mark, the page title (on the class page, a button that opens the class list), then the sync
-  // status, and the buttons together: Open sheet, Everyone out (admins), the page's links and Sign out. Each button has
-  // a tooltip. opts: { title, classes ([{ classId, name, room, block }]), currentClassId, isAdmin, sheetUrl,
-  // sync (show the status line), links: [{ label, href, tip }] }. Returns { root, sync, update(opts) }.
+  // status, and the buttons together: Open sheet, Everyone out (admins, and teachers: anyone with a class), the page's
+  // links and Sign out. Each button has a tooltip. opts: { title, classes ([{ classId, name, room, block }]),
+  // currentClassId, isAdmin, isTeacher, sheetUrl, sync (show the status line), links: [{ label, href, tip }] }. Returns
+  // { root, sync, update(opts) }.
 
   const TIPS = {
     switchClass: 'Switch to another class, or set up a new one',
@@ -551,7 +552,7 @@
       addKids(actions, [
         o.sync ? sync : null,
         o.sheetUrl ? withTip(sheetLink(ctx, o.sheetUrl, 'Open sheet', 'top-link'), TIPS.openSheet) : null,
-        o.isAdmin && ctx.page !== 'admin' ? withTip(el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out'), TIPS.everyoneOut) : null,
+        (o.isAdmin || o.isTeacher) && ctx.page !== 'admin' ? withTip(el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out'), TIPS.everyoneOut) : null,
         (o.links || []).map(l => withTip(el('a', { class: 'top-link', href: l.href }, str(l.label)), l.tip)),
         ctx.api && ctx.api.getSession() ? withTip(el('button', { type: 'button', class: 'top-link', onclick: () => signOut(ctx) }, 'Sign out'), TIPS.signOut) : null,
       ]);
