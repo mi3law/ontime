@@ -876,15 +876,22 @@ function pwWorld(opts) {
   return b;
 }
 
-t('setup makes the Staff sheet in My Drive, outside the shared OnTime folder, and shares it with no one', () => {
+t('setup makes the Staff sheet in a private folder of its own, outside the shared OnTime folder, shared with no one', () => {
   const b = loadBackend();
   const id = staffId(b);
   assert.ok(id, 'STAFF_SHEET_ID is set');
+  const privateId = b.mock.properties().PRIVATE_FOLDER_ID;
+  assert.ok(privateId, 'PRIVATE_FOLDER_ID is set');
+  const folder = b.mock.driveItem(privateId);
+  assert.deepEqual([folder.kind, folder.name, folder.parentId], ['folder', 'OnTime (private)', null], 'a folder in My Drive');
   const item = b.mock.driveItem(id);
   assert.deepEqual([item.kind, item.name], ['spreadsheet', 'OnTime Staff (keep private)']);
+  assert.equal(item.parentId, privateId, 'in the private folder');
   assert.notEqual(item.parentId, b.mock.properties().FOLDER_ID, 'not in the OnTime folder, which every admin can open');
-  assert.equal(item.parentId, null, 'left in My Drive');
   assert.deepEqual(b.mock.sharedWith(id), [], 'shared with no one');
+  assert.deepEqual(b.mock.sharedWith(privateId), [], 'nor is its folder');
+  b.run('shareWithAdmins');
+  assert.deepEqual([b.mock.sharedWith(privateId), b.mock.sharedWith(id)], [[], []], 'sharing with admins leaves both alone');
   assert.deepEqual(b.mock.sheetNames(id), ['Staff']);
   assert.deepEqual(rows(b, id, 'Staff')[0].slice(0, 4), ['Email', 'Password (optional)', 'Name', 'Note']);
   assert.equal(cell(b, id, 'Staff', 'A1').fontWeight, 'bold');
@@ -894,18 +901,32 @@ t('setup makes the Staff sheet in My Drive, outside the shared OnTime folder, an
   assert.equal(b.mock.spreadsheetByName('OnTime Staff (keep private)').timeZone, 'Asia/Kuwait');
   const logged = b.logs.all.join('\n');
   assert.ok(logged.includes(`https://docs.google.com/spreadsheets/d/${id}/edit`), 'setup logs where the sheet is');
+  assert.ok(logged.includes(folder.url), 'and its folder');
   assert.ok(logged.includes('The staff list is empty, so only admins can set up classes.'), 'that no one is on it yet');
   assert.ok(logged.includes('Password sign-in is off'), 'and that no one has a password yet');
   // Running setup again keeps it and what's in it; one that won't open is made again, empty.
   addStaff(b, [['pat.teacher@school.test', 'correct horse 42']]);
   b.run('setup');
   assert.equal(staffId(b), id);
+  assert.equal(b.mock.properties().PRIVATE_FOLDER_ID, privateId);
   assert.equal(dataRows(b, id, 'Staff').length, 1);
   assert.equal(b.mock.spreadsheets().filter(s => s.name === 'OnTime Staff (keep private)').length, 1);
-  b.mock.globals.PropertiesService.getScriptProperties().setProperty('STAFF_SHEET_ID', 'gone');
+  // Moved out of its folder (into the shared OnTime folder, say): setup puts it back.
+  b.mock.globals.DriveApp.getFileById(id).moveTo(b.mock.globals.DriveApp.getFolderById(b.mock.properties().FOLDER_ID));
+  b.run('setup');
+  assert.equal(b.mock.driveItem(id).parentId, privateId);
+  // A sheet that won't open is made again, empty, in the same folder; a folder that won't open, made again.
+  const store = b.mock.globals.PropertiesService.getScriptProperties();
+  store.setProperty('STAFF_SHEET_ID', 'gone');
   b.run('setup');
   assert.notEqual(staffId(b), 'gone');
   assert.deepEqual(dataRows(b, staffId(b), 'Staff'), []);
+  assert.equal(b.mock.driveItem(staffId(b)).parentId, privateId);
+  store.setProperty('PRIVATE_FOLDER_ID', 'gone');
+  b.run('setup');
+  const again = b.mock.properties().PRIVATE_FOLDER_ID;
+  assert.notEqual(again, 'gone');
+  assert.equal(b.mock.driveItem(staffId(b)).parentId, again);
 });
 
 t("setup reports who is on the staff list, who has a password, and which rows don't work", () => {
@@ -1175,7 +1196,7 @@ t("a Staff sheet that won't open: me still answers, without canCreateClasses; cr
   ok(b, call(b, admin, 'createClass', CLASS));
 });
 
-t('setup takes over a Passwords sheet from version 0.2.0: the same sheet and rows, renamed, in STAFF_SHEET_ID', () => {
+t('setup takes over a Passwords sheet from version 0.2.0: the same sheet and rows, renamed, moved, in STAFF_SHEET_ID', () => {
   const b = loadBackend();
   const id = staffId(b);
   const store = b.mock.globals.PropertiesService.getScriptProperties();
@@ -1188,6 +1209,7 @@ t('setup takes over a Passwords sheet from version 0.2.0: the same sheet and row
   addStaff(b, [['pat.teacher@school.test', 'correct horse 42', 'Pat Teacher', 'Phone'], ['sam.lee@school.test', '', '', '']]);
   store.setProperty('PASSWORDS_SHEET_ID', id);
   store.deleteProperty('STAFF_SHEET_ID');
+  store.deleteProperty('PRIVATE_FOLDER_ID');   // 0.2.0 had no private folder
   // Updated code, setup not run yet: the old property still works, for passwords and the staff list alike.
   const phone = pwTeacher(b);
   ok(b, call(b, phone, 'createClass', CLASS));
@@ -1198,6 +1220,8 @@ t('setup takes over a Passwords sheet from version 0.2.0: the same sheet and row
   assert.equal(store.getProperty('STAFF_SHEET_ID'), id);
   assert.equal(store.getProperty('PASSWORDS_SHEET_ID'), null);
   assert.equal(b.mock.driveItem(id).name, 'OnTime Staff (keep private)');
+  assert.equal(b.mock.driveItem(id).parentId, store.getProperty('PRIVATE_FOLDER_ID'), 'moved into the private folder');
+  assert.equal(b.mock.driveItem(store.getProperty('PRIVATE_FOLDER_ID')).name, 'OnTime (private)');
   assert.deepEqual(b.mock.sheetNames(id), ['Staff']);
   assert.deepEqual(rows(b, id, 'Staff')[0].slice(0, 4), ['Email', 'Password (optional)', 'Name', 'Note']);
   assert.match(cell(b, id, 'Staff', 'F1').value, /may set up classes/);

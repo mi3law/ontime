@@ -14,9 +14,9 @@
  * Teachers see their own classes (each class sheet is shared with its teacher) and, on the Everyone out page, who is
  * out of class right now school-wide; admins, listed in the Admins tab, see everything, the admin sheet included (the
  * folder is shared with them). Students see nothing.
- * And one sheet outside that folder, shared with no one, so no admin can read it:
- *   OnTime Staff (keep private)   one row per staff member who may set up classes (admins may too), each with an
- *                                 optional OnTime password for signing in without Google
+ * And a second folder, OnTime (private), shared with no one, so no admin can read what's in it:
+ *   OnTime (private)/OnTime Staff (keep private)   one row per staff member who may set up classes (admins may too),
+ *                                 each with an optional OnTime password for signing in without Google
  * (Protecting a tab of the admin sheet wouldn't do: protection stops edits, but every admin could still read it.)
  *
  * Script properties (Project Settings > Script properties); no address, email or secret is written in this file:
@@ -25,8 +25,8 @@
  *   INITIAL_ADMINS     optional. Emails separated by commas or spaces; setup() copies them into the Admins tab.
  *   SESSION_SECRET     made by setup(). Signs session tokens; changing it signs everyone out.
  *   FOLDER_ID, CLASSES_FOLDER_ID, ADMIN_SHEET_ID   made by setup(): the OnTime folder, its Classes folder, the admin sheet.
- *   STAFF_SHEET_ID   made by setup(): the private Staff sheet. (Version 0.2.0 called it PASSWORDS_SHEET_ID: it's still
- *     read, and setup() moves it to STAFF_SHEET_ID.)
+ *   PRIVATE_FOLDER_ID, STAFF_SHEET_ID   made by setup(): the OnTime (private) folder and the Staff sheet in it.
+ *     (Version 0.2.0 kept the sheet in My Drive, in PASSWORDS_SHEET_ID: it's still read, and setup() moves both.)
  *   undoneIn:<event id>   kept for a while after a sign-in is undone, so a retried undo can't delete the trip.
  *   createClass:<request id>   what became of one attempt to set up a class, so a retry never builds a second sheet.
  *     closeOut() clears both kinds after a day.
@@ -117,6 +117,7 @@ const CLASSROOMS_HEADERS = ['Teacher', 'Teacher email', 'Class', 'Room', 'Sheet'
   'Block'];
 const CLASSROOMS_BLOCK_COL = 17;   // Q: last, so a Classrooms tab made before it existed keeps every other column
 const ADMINS_HEADERS = ['Email', 'Note'];
+const PRIVATE_FOLDER_NAME = 'OnTime (private)';
 const STAFF_SHEET_NAME = 'OnTime Staff (keep private)';
 const TAB_STAFF = 'Staff';
 const STAFF_HEADERS = ['Email', 'Password (optional)', 'Name', 'Note'];
@@ -133,8 +134,8 @@ const STAFF_NOTE = 'One row per staff member who may set up classes in OnTime (a
   'OnTime Admin sheet, may too). Password: optional, for signing in without Google, for example on a phone that ' +
   "isn't signed in to their school account: at least 8 characters, and not one they use anywhere else. Leave it blank " +
   'for Google sign-in only. Name: optional, shown in OnTime. Changing a password, or deleting the row, signs that ' +
-  "teacher out of every device that used the password. Keep this sheet private: don't share it, and don't move it " +
-  'into the OnTime folder, which every admin can open.';
+  "teacher out of every device that used the password. Keep this sheet private: don't share it or its folder, " +
+  "OnTime (private), and don't move it into the OnTime folder, which every admin can open.";
 const SUMMARY_PROTECTION = 'OnTime keeps this tab up to date';
 const AUTO_CLOSED = 'Not signed back in (closed automatically)';
 
@@ -1946,9 +1947,15 @@ function setupLocked_() {
   ensureAdminTabs_(ss, fresh);
   ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);   // keeps Minutes out and Status current
 
-  // The Staff sheet stays in My Drive, outside the OnTime folder: the folder is shared with every admin. Version 0.2.0
-  // kept it in PASSWORDS_SHEET_ID, as "OnTime Passwords (keep private)": the same sheet, so it's kept, renamed, and its
-  // header and note brought up to date. Its rows already work as they are.
+  // The Staff sheet lives in a folder of its own, OnTime (private), shared with no one: never in the OnTime folder,
+  // which is shared with every admin. Version 0.2.0 kept it in My Drive, in PASSWORDS_SHEET_ID, as "OnTime Passwords
+  // (keep private)": the same sheet, so it's kept, renamed, moved, and its header and note brought up to date. Its rows
+  // already work as they are.
+  let privateFolder = openFolder_(read('PRIVATE_FOLDER_ID'));
+  if (!privateFolder) {
+    privateFolder = DriveApp.createFolder(PRIVATE_FOLDER_NAME);
+    saved.PRIVATE_FOLDER_ID = privateFolder.getId();
+  }
   const staffKey = read('STAFF_SHEET_ID') ? 'STAFF_SHEET_ID' : read('PASSWORDS_SHEET_ID') ? 'PASSWORDS_SHEET_ID' : '';
   let staff = null;
   if (staffKey) {
@@ -1960,6 +1967,7 @@ function setupLocked_() {
   }
   if (!staff) staff = SpreadsheetApp.create(STAFF_SHEET_NAME);
   if (staff.getName() !== STAFF_SHEET_NAME) staff.rename(STAFF_SHEET_NAME);
+  DriveApp.getFileById(staff.getId()).moveTo(privateFolder);   // there already: nothing changes
   staff.setSpreadsheetTimeZone(tz);
   buildStaffTab_(staff.getSheets()[0]);
   if (read('STAFF_SHEET_ID') !== staff.getId()) saved.STAFF_SHEET_ID = staff.getId();
@@ -1997,10 +2005,15 @@ function setupLocked_() {
   if (!admins.length) missing.push('add admins: type their emails in the Admins tab (or in INITIAL_ADMINS), then run shareWithAdmins');
   console.log('OnTime folder: ' + folder.getUrl());
   console.log('OnTime Admin sheet: ' + ss.getUrl());
-  console.log('OnTime Staff sheet (private: share it with no one): ' + staff.getUrl());
+  console.log('OnTime (private) folder (share it with no one): ' + privateFolder.getUrl());
+  console.log('OnTime Staff sheet, in that folder: ' + staff.getUrl());
   console.log(staffReport_(readStaff_(staff, domainOf_(read('ALLOWED_DOMAIN')))));
   console.log(missing.length ? 'Still to do: ' + missing.join('; ') + '.' : 'OnTime is set up. Next: deploy it as a web app.');
-  return { folderUrl: folder.getUrl(), adminSheetUrl: ss.getUrl(), staffSheetUrl: staff.getUrl(), missing: missing };
+  return {
+    folderUrl: folder.getUrl(), adminSheetUrl: ss.getUrl(),
+    privateFolderUrl: privateFolder.getUrl(), staffSheetUrl: staff.getUrl(),
+    missing: missing,
+  };
 }
 
 /**
