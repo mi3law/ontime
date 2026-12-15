@@ -60,7 +60,7 @@
   function updateHeader() {
     state.header.update({
       isAdmin: !!(state.user && state.user.isAdmin),
-      links: state.classes.length ? [{ label: 'Your classes', href: UI.pageUrl(state.ctx, 'index.html') }] : [],
+      links: state.classes.length ? [{ label: 'Your classes', href: UI.pageUrl(state.ctx, 'index.html'), tip: 'Go back to your classes' }] : [],
     });
   }
 

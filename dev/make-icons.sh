@@ -28,7 +28,7 @@ EOF
   echo "assets/$1"
 }
 
-# Installed apps on computers and Chromebooks: the stopwatch alone, on a clear background, like the favicon.
+# Installed apps on computers and Chromebooks: the stopwatch alone, on a clear background.
 draw icon-192.png 192 192 transparent
 draw icon-512.png 512 512 transparent
 # Android home screens crop icons to a circle, squircle or rounded square: a white tile, the stopwatch kept well inside
