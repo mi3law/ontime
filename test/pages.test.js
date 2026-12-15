@@ -372,6 +372,25 @@ async function setupPage(o = {}) {
   return Object.assign(page, { creates: () => s.script.callsOf('createClass') });
 }
 
+test("setup: someone not on the staff list is told so in place of the form; staff and admins get the form", async () => {
+  const s = classScript();
+  s.script.addUser('kim.other@school.test', 'Kim Other', false, false);
+  const page = await openPage('setup.html', { script: s.script, clock: s.clock, session: 'kim.other@school.test' });
+  assert.equal(page.$('not-staff').hidden, false);
+  assert.equal(page.text(page.$('not-staff-text')), 'Ask an OnTime admin to add kim.other@school.test to the staff list, then reload this page.');
+  for (const id of ['step-class', 'step-roster', 'step-create']) assert.equal(page.$(id).hidden, true, id);
+  assert.equal(page.$('signed-in').hidden, false, 'still says who is signed in');
+  // Added to the list since signing in: the next visit shows the form.
+  s.script.users.get('kim.other@school.test').staff = true;
+  const again = await openPage('setup.html', { script: s.script, clock: s.clock, session: 'kim.other@school.test' });
+  assert.equal(again.$('not-staff').hidden, true);
+  assert.equal(again.$('step-class').hidden, false);
+  for (const who of [RIVERA, ADMIN]) {
+    const p = await openPage('setup.html', { script: s.script, clock: s.clock, session: who });
+    assert.deepEqual([p.$('not-staff').hidden, p.$('step-create').hidden], [true, false], who);
+  }
+});
+
 test('setup: a lost or slow Create can be pressed again, and the retry carries the same requestId', async () => {
   const page = await setupPage();
   assert.equal(page.$('teacher-name').value, 'Ms. Rivera', 'filled in from Google');

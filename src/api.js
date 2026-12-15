@@ -513,7 +513,7 @@
       return started(await send('session', { idToken: String(idToken == null ? '' : idToken) }, null));
     }
 
-    // An OnTime password from the private Passwords sheet, for a device not signed in to the school's Google account.
+    // An OnTime password from the private Staff sheet, for a device not signed in to the school's Google account.
     // The password goes to the script once and is never stored. remember: keep the session 30 days, not 12 hours.
     async function signInWithPassword(email, password, remember) {
       const fields = {

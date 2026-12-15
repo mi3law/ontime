@@ -1,8 +1,9 @@
 // The setup page (setup.html): sign in if needed, name the class and pick its block, paste the roster, create. The
-// blocks are config.js's (src/blocks.js); with none there, the page doesn't ask. The preview under the
-// roster box updates as the teacher types (src/roster.js does the reading). Creating isn't queued like a tap: the
-// page waits for the script, which builds the class sheet with a tab per student (10 to 30 seconds, minutes for a big
-// class), then opens the class. Errors show in place and nothing typed is lost.
+// blocks are config.js's (src/blocks.js); with none there, the page doesn't ask. The preview under the roster box
+// updates as the teacher types (src/roster.js does the reading). Creating isn't queued like a tap: the page waits for
+// the script, which builds the class sheet with a tab per student (10 to 30 seconds, minutes for a big class), then
+// opens the class. Errors show in place and nothing typed is lost. Only staff on the script's staff list, and admins,
+// may create a class: anyone else who signs in is told so in place of the form, before typing anything.
 //
 // Each attempt at creating a class carries a requestId, made when Create is first pressed and sent again with every
 // retry of it, until the script has answered for good. The script makes one class per requestId: a retry after a
@@ -18,6 +19,7 @@
   const dom = {
     top: $('top'), status: $('status'), loadError: $('load-error'),
     stepSignin: $('step-signin'), signinNote: $('signin-note'), signin: $('signin'), signedIn: $('signed-in'),
+    notStaff: $('not-staff'), notStaffText: $('not-staff-text'),
     stepClass: $('step-class'), className: $('class-name'), blockField: $('block-field'), blockOptions: $('block-options'),
     room: $('room'), teacherName: $('teacher-name'), teacherEmail: $('teacher-email'),
     stepRoster: $('step-roster'), rosterText: $('roster-text'), rosterCount: $('roster-count'), rosterProblems: $('roster-problems'),
@@ -43,7 +45,7 @@
   const state = {
     ctx: null,
     header: null,
-    user: null,                 // { email, name, isAdmin } once signed in
+    user: null,                 // { email, name, isAdmin, canCreateClasses } once signed in
     classes: [],
     blocks: [],                 // config.js's, as src/blocks.js reads them
     blockInputs: [],            // one radio button per block
@@ -70,6 +72,19 @@
     });
   }
 
+  // The class form, or, for someone not on the staff list, why there's none. canCreateClasses left out (an older
+  // script, or a staff list it can't open) shows the form: the script has the last word.
+  function showForm() {
+    const allowed = !state.user || state.user.canCreateClasses !== false;
+    for (const s of [dom.stepClass, dom.stepRoster, dom.stepCreate]) s.hidden = !allowed;
+    dom.notStaff.hidden = allowed;
+    if (!allowed) {
+      const email = String(state.user.email || '');
+      dom.notStaffText.textContent = 'Ask an OnTime admin to add ' + (email || 'your school email') +
+        ' to the staff list, then reload this page.';
+    }
+  }
+
   function askSignIn(message) {
     state.user = null;
     dom.signinNote.textContent = message || SIGNIN_NOTE;
@@ -78,6 +93,7 @@
     dom.signin.hidden = false;
     UI.renderSignIn(dom.signin, { ctx: state.ctx, text: 'continue_with', onSignedIn: answer => signedIn(answer, true) });
     updateHeader();
+    showForm();
     updateForm();
   }
 
@@ -106,9 +122,10 @@
       ? 'Your email: ' + state.user.email + '. It comes from your Google sign-in, so it can\'t be changed here.' : '';
     if (!dom.teacherName.value.trim() && state.user.name) dom.teacherName.value = state.user.name;
     updateHeader();
+    showForm();
     updateForm();
     UI.showError(dom.createError, null);
-    if (fresh) dom.className.focus();
+    if (fresh && !dom.stepClass.hidden) dom.className.focus();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -335,6 +352,7 @@
 
     setStatus('');
     for (const s of [dom.stepSignin, dom.stepClass, dom.stepRoster, dom.stepCreate]) s.hidden = false;
+    showForm();
     renderPreview();
 
     const session = ctx.api.getSession();

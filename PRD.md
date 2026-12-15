@@ -1,6 +1,6 @@
 # OnTime — PRD
 
-Draft of 15 December 2026, revised the same day with the first [decisions](#decisions), after the first build's review, with the icon for phones and computers, with [blocks](#blocks), and with [password sign-in](#password-sign-in) for devices not signed in to the school's Google account. Turns the first feature list into a buildable minimum viable product (MVP).
+Draft of 15 December 2026, revised the same day with the first [decisions](#decisions), after the first build's review, with the icon for phones and computers, with [blocks](#blocks), with [password sign-in](#password-sign-in) for devices not signed in to the school's Google account, and with a staff list of who may set up a class. Turns the first feature list into a buildable minimum viable product (MVP).
 
 ## Overview
 
@@ -95,12 +95,12 @@ Teacher's browser ──(sign-in: who they are)──▶ Apps Script ──▶ O
 
 Some teachers use OnTime on a phone that isn't signed in to their school Google account, and don't want to add the account to it. For them the sign-in box has a second way in, folded away under Google's button: **Sign in with an OnTime password**. It works like TerminalTimeshare's teacher passcode, so OnTime still needs no sign-in service of its own:
 
-- **Where passwords live.** In a separate sheet, "OnTime Passwords (keep private)", that `setup()` makes in the script account's My Drive, outside the OnTime folder and shared with no one. Not in a protected tab of the admin sheet: protecting a tab only stops edits, so every admin, who can open the admin sheet, could still read every password. One row per teacher: Email · Password · Name (optional, shown in OnTime) · Note. The script's account (the superadmin) types them, and gives each teacher theirs.
-- **Which rows work.** A valid email, from the school's domain when `ALLOWED_DOMAIN` is set, and a password of at least 8 characters. The first row for an email counts. `setup()` logs how many teachers have a password and which rows don't work.
+- **Where passwords live.** In the staff list, "OnTime Staff (keep private)" ([Staff sheet](#staff-sheet-ontime-staff-keep-private)), that `setup()` makes in a folder of its own, "OnTime (private)", in the script account's My Drive, outside the OnTime folder and shared with no one. Not in a protected tab of the admin sheet: protecting a tab only stops edits, so every admin, who can open the admin sheet, could still read every password. One row per staff member: Email · Password (optional) · Name (optional, shown in OnTime) · Note. The script's account (the superadmin) types them, and gives each teacher theirs.
+- **Which rows work.** A valid email, from the school's domain when `ALLOWED_DOMAIN` is set, and a password of at least 8 characters. The first row for an email counts. `setup()` logs how many staff are on the list, how many have a password, and which rows don't work.
 - **Signing in.** The page sends the email and password once to the script, which compares them with the sheet and answers the same session as a Google sign-in. The password is never stored on the device. "Keep me signed in on this device for 30 days" makes the session last 30 days instead of 12 hours, for a teacher's own phone.
-- **Ending it.** Each password session carries a signed mark of the password it was made with, and the script checks it on every request. Changing or deleting a teacher's row signs them out of every device that used the password, at their next tap. Their Google sign-ins are unaffected.
+- **Ending it.** Each password session carries a signed mark of the password it was made with, and the script checks it on every request. Changing or clearing a teacher's password, or deleting their row, signs them out of every device that used the password, at their next tap. Their Google sign-ins are unaffected.
 - **Guessing.** A wrong password and an email with no password get the same answer ("That email and password don't match"), so the page never tells who has one. Five wrong passwords for one email within 10 minutes lock that email's password sign-in for 10 minutes, the right password included. The count is kept in Apps Script's cache, under a signature of the email rather than the address. Someone guessing can keep a teacher out of password sign-in 10 minutes at a time; Google sign-in still works.
-- **Costs.** A password session opens the passwords sheet on each request, a fraction of a second more than a Google session, and never calls Google.
+- **Costs.** A password session opens the Staff sheet on each request, a fraction of a second more than a Google session, and never calls Google.
 
 ## Data model
 
@@ -118,9 +118,13 @@ Owned by the script's account and shared with the admins as Editors, so they can
 3. **Admins.** One email per row (column A), with an optional note (column B). Everyone listed here is an admin: the Everyone out page shows them the admin sheet's link, and `shareWithAdmins()` shares the folder with them. `setup()` fills it in from the `INITIAL_ADMINS` script property (the author's school and personal accounts), so no email address is ever written into the code. To add or remove an admin, edit this tab.
 4. **Settings.** Late after (minutes, 7) · Very late after (minutes, 14) · Close-out time (17:00). A grey In use column shows the thresholds in force: the typed values when they make sense (numbers above 0, Very late above Late), else 7 and 14. The Status formulas read it, so the sheet and the pages always agree.
 
-### Passwords sheet: "OnTime Passwords (keep private)"
+### Staff sheet: "OnTime Staff (keep private)"
 
-In the script account's My Drive, outside the OnTime folder, shared with no one. One tab, Passwords: Email · Password (plain text, so leading zeros stay) · Name (optional) · Note, with a note beside the table on what makes a row work and why the sheet stays private. The script reads the first tab whatever its name. See [Password sign-in](#password-sign-in).
+In a folder of its own, "OnTime (private)", in the script account's My Drive: outside the OnTime folder, and neither the folder nor the sheet is shared with anyone. `setup()` makes the folder and puts the sheet back in it if it was moved. One tab, Staff: Email · Password (optional; plain text, so leading zeros stay) · Name (optional) · Note, with a note beside the table on what makes a row work and why the sheet stays private. The script reads the first tab whatever its name.
+
+- **Who may set up a class.** Everyone with a working row (a valid email from the school's domain), and the admins on the Admins tab, who needn't be listed. Anyone else from the school can still sign in, and keeps any class they already have, but can't set up a new one: the setup page says so in place of the form, and `createClass` answers `forbidden`. The script reads the sheet on every `session`, `me` and `createClass`, so a change counts from the teacher's next request.
+- **Passwords.** A row's password, if it has one that works, is that teacher's OnTime password ([Password sign-in](#password-sign-in)). A blank password means Google sign-in only; a short one doesn't work, but the row still counts as staff.
+- **From version 0.2.0,** which called it "OnTime Passwords (keep private)" with a Passwords tab and kept it in `PASSWORDS_SHEET_ID`: the rows already mean the same, and `setup()` renames the sheet and tab, updates the header and note, moves it into the private folder, and moves the ID to `STAFF_SHEET_ID`. Until it runs, the script still finds the sheet.
 
 ### Class sheet: "OnTime · <Class> · <Teacher>"
 
@@ -192,7 +196,7 @@ Signing in has no page of its own: the Google button appears on the landing page
 
 ### Class setup (`setup.html`)
 
-1. **Sign in**, if not already signed in.
+1. **Sign in**, if not already signed in. Someone who isn't on the [staff list](#staff-sheet-ontime-staff-keep-private) (and isn't an admin) sees "Only staff on OnTime's staff list can set up classes" and whom to ask, in place of steps 2 to 4.
 2. **Class.** Class name (required, for example "English 10, Period 3"), block (required: one of four large radio buttons, each with its times, none chosen at first), room (optional, shown to admins), and your name as students know it (filled in from Google, for example "Ms. Rivera"). The email is shown but can't be changed.
 3. **Roster.** One box to paste into from a spreadsheet, the school's student information system or an email list. One student per line, as any of:
    - `Name<Tab>Email` or `Email<Tab>Name` (copied from Sheets or Excel)
@@ -263,10 +267,10 @@ Every call is a POST to the script's `/exec` address with a `text/plain` body of
 
 | Action | Who may call it | What it does |
 | --- | --- | --- |
-| `session {idToken}` | anyone with a school account | Checks the ID token; returns a session, the user (name, email, whether they're an admin), their classes and the thresholds |
-| `passwordSession {email, password, remember?}` | anyone with a row in the Passwords sheet | Checks the password; returns the same as `session`. With `remember: true` the session lasts 30 days |
+| `session {idToken}` | anyone with a school account | Checks the ID token; returns a session, the user (name, email, whether they're an admin, whether they may set up a class), their classes and the thresholds |
+| `passwordSession {email, password, remember?}` | anyone with a working password in the Staff sheet | Checks the password; returns the same as `session`. With `remember: true` the session lasts 30 days |
 | `me {}` | anyone signed in | The same user, classes and thresholds, for a page that already has a session |
-| `createClass {requestId, name, room, block, teacherName, students}` | anyone signed in | Creates and shares the class sheet and registers it; returns the class. `block` is optional: a code such as "CD" (letters and digits, up to 10, kept in capitals). A repeat with the same `requestId` returns the same class (or `busy` while it's still being built) |
+| `createClass {requestId, name, room, block, teacherName, students}` | staff on the Staff sheet, and admins | Creates and shares the class sheet and registers it; returns the class. `block` is optional: a code such as "CD" (letters and digits, up to 10, kept in capitals). A repeat with the same `requestId` returns the same class (or `busy` while it's still being built) |
 | `getClass {classId}` | the class's teacher | Returns the roster, the open trips (this class and the teacher's others), the thresholds and the server time. Adds today to Days, and brings Summary and the student tabs up to date with the Roster (at most 200 students; at most 5 new student tabs per call, so the lock stays short and the rest follow on the next refresh) |
 | `tripOut {classId, eventId, email, at}` | the class's teacher | Adds the trip to the Log and to Signed out now |
 | `tripIn {classId, eventId, at}` | the class's teacher | Fills in In, Minutes and Result, removes the row from Signed out now, updates the class's Classrooms row; returns the result |
@@ -279,17 +283,17 @@ Error codes: `auth` (no session, or it has run out: sign in again), `forbidden`,
 Functions that run without a request:
 
 - `closeOut()`, an hourly trigger ([Timing rules](#timing-rules)). If a class sheet won't open, its trips wait for the next run, for up to 3 days.
-- `setup()`, run once from the script editor: it creates the folder, the admin sheet and the private Passwords sheet, fills in Admins, makes the session secret and installs the trigger. It logs how many teachers have a password.
+- `setup()`, run once from the script editor: it creates the folder, the admin sheet, and the private folder with the Staff sheet in it, fills in Admins, makes the session secret and installs the trigger. It logs how many staff are on the staff list and how many have a password.
 - `shareWithAdmins()`, run after adding an admin: shares the folder with everyone on the Admins tab.
 
 ## Privacy and policy
 
 - Student names, emails and trips are student records. They live only in the school's Google Workspace, in a folder owned by the script's account: never in the GitHub repository. Nothing goes anywhere else, and there are no analytics.
 - Who sees what: a teacher sees their own classes, and who is out of class right now school-wide (name, school email, teacher, class, room and time out, but not their history); admins see everything, the admin sheet included; students see nothing.
-- Since any school account may set up a class (decision 5) and students share the teachers' domain, a student who set up a class would see the Everyone out page. That's accepted for the pilot; a Teachers list ([Later](#later)) closes it.
+- Students share the teachers' email domain, so a student can sign in. They see nothing: only staff on the staff list and admins can set up a class (decision 12), and Everyone out is for teachers with a class and admins.
 - The browser keeps only the session (12 hours, or 30 days after a password sign-in that asked to be kept), the outbox of unsent taps and the last class used. It never keeps a password. Sign out clears them, so on a shared device teachers should sign out at the end of the day. Demo mode also keeps its made-up data in the browser.
 - The pilot runs in the author's own classes. Before OnTime goes to other teachers, the school's administration sees it and decides on rollout, including how students are told (what counts as late, and that teachers can excuse a trip). The colours prompt a conversation; they aren't an automatic consequence.
-- The repository holds only code and settings. The client ID and script address are public by design. Rosters, exports, admin email addresses and passwords never go in it: admins are set in a script property and the Admins tab, passwords in the private Passwords sheet.
+- The repository holds only code and settings. The client ID and script address are public by design. Rosters, exports, admin email addresses and passwords never go in it: admins are set in a script property and the Admins tab, staff and passwords in the private Staff sheet.
 - OnTime passwords are kept as typed, in a sheet only the script's account can open, as TerminalTimeshare keeps its passcode. Teachers should get a password used nowhere else.
 
 ## Non-goals for the MVP
@@ -302,7 +306,6 @@ Functions that run without a request:
 - Editing the roster, class name or room in the app (use the Roster tab, or ask an admin).
 - Co-teachers, archiving a class, a new-year reset.
 - Importing rosters from Google Classroom or the student information system.
-- Limiting who may set up a class: any school account can, for now.
 
 ## Later
 
@@ -316,8 +319,7 @@ Roughly in order of value:
 6. **Destinations and limits.**
 7. **Admin actions,** such as signing a student in from the Everyone out page once found.
 8. **Co-teachers and substitutes** (for example a substitute link valid for one day).
-9. **Who may set up a class:** a Teachers list in the admin sheet, since students share the teachers' email domain. It would also decide who sees Everyone out.
-10. **A new school year:** archive the folder and start fresh.
+9. **A new school year:** archive the folder and start fresh.
 
 ## Repository, code and tests
 
@@ -379,13 +381,14 @@ Made 15 December 2026:
 2. **Thresholds:** Late from 7 minutes, Very late from 14.
 3. **Forgotten sign-ins** count as Very late, unexcused.
 4. **OAuth client:** reuse CensorSearch's for now; OnTime gets its own later.
-5. **Who may set up a class:** any school account, for now. Students share the domain, but that's accepted for the pilot.
+5. **Who may set up a class:** any school account, at first. Replaced by decision 12.
 6. **Approval:** none needed for the pilot in the author's own classes. OnTime goes to the administration once it's been used and tested.
 7. **An icon on phones and computers:** OnTime is an installable web app (a manifest and icons), not an app-store app. It opens in a window of its own (`display: standalone`), and has no service worker, so no offline copy of the pages.
 8. **Look:** the school's, shared with CensorSearch and the CAPS AI Terminal Booking page (school blue, white words, gold for what you can act on, the globe and the same favicons), instead of OnTime's first light look and clock favicon. Dark only, as the other two. The stopwatch stays as the icon on home screens and installed apps (decision 7), where it tells OnTime apart from the school's other tools, and the school's globe is only 180 pixels, too small for an app icon.
 9. **Blocks:** every class is in one of four blocks (AB, CD, EF, GH). The setup page asks for it, and opening OnTime goes to the class meeting now, or next.
 10. **Password sign-in** for phones not signed in to the school's Google account, like TerminalTimeshare's teacher passcode, rather than a sign-in service of OnTime's own. Passwords go in a separate private sheet, not a protected tab of the admin sheet, because protection only stops edits and every admin can read the admin sheet. Five wrong tries lock an email for 10 minutes; a teacher may stay signed in for 30 days on their own device.
 11. **Everyone out:** teachers (anyone with a class in OnTime) and admins can open it. Only admins get the admin sheet.
+12. **A staff list:** only staff on it, and admins, may set up a class, so students (who share the teachers' domain) can't. It extends the private Passwords sheet, now "OnTime Staff (keep private)", rather than adding a list to the admin sheet: one row per staff member with an optional password, kept by the script's account, and out of the admins' reach because of the passwords. Teachers taken off it keep their classes.
 
 ## Still open
 
