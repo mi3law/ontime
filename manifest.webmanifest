@@ -2,7 +2,7 @@
   "id": "./",
   "name": "OnTime",
   "short_name": "OnTime",
-  "description": "Bathroom passes that keep their own time: one tap to sign a student out, one to sign them back in.",
+  "description": "Automatically timed one tap bathroom passes: tap to sign a student out, tap again to sign them back in.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "./",
