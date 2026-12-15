@@ -1,6 +1,6 @@
 # OnTime — PRD
 
-Draft of 15 December 2026, revised the same day with the first [decisions](#decisions) and after the first build's review. Turns the first feature list into a buildable minimum viable product (MVP).
+Draft of 15 December 2026, revised the same day with the first [decisions](#decisions), after the first build's review, and with the icon for phones and computers. Turns the first feature list into a buildable minimum viable product (MVP).
 
 ## Overview
 
@@ -215,6 +215,14 @@ For emails on the Admins tab only. Anyone else sees "This page is for administra
 - A link to the admin sheet, where Classrooms and the totals live for now.
 - Read-only in the MVP.
 
+### On a home screen or desktop
+
+Teachers can add OnTime to a phone's home screen, or install it on a computer or Chromebook, and open it from its own icon like an app. It's the same site in a window of its own, without the address bar and tabs: no app store, nothing to update. README's "Putting OnTime on your phone or computer" has the steps for each device.
+
+- `manifest.webmanifest` gives the name, the icons, the page the icon opens (the landing page, which goes on to the teacher's class) and the colours. Every page links to it, and each page's Content-Security-Policy allows it with `manifest-src 'self'`. Without that, the policy's `default-src 'none'` blocks the manifest and browsers don't offer to install.
+- Icons, drawn from `assets/icon.svg` by `dev/make-icons.sh`: 192 and 512 pixels for computers, a white tile with room around the stopwatch for Android (`maskable`: Android crops it to the phone's icon shape), and a white 180-pixel tile for iPhones and iPads (`apple-touch-icon`: iOS fills anything clear with black).
+- No service worker and no offline copy: opening OnTime needs a connection, as it does in the browser. Once it's open, the outbox keeps taps through a dropped connection, as before.
+
 ## Script API
 
 Every call is a POST to the script's `/exec` address with a `text/plain` body of JSON: `{"action": "…", "session": "…", "sentAt": "…", …}`, where `sentAt` is when the device sent this attempt (see "Speed and the outbox"). Every answer is `{"ok": true, …}` or `{"ok": false, "error": "a plain message", "code": "…"}`, never a stack trace. A GET answers `{"ok": true, "app": "OnTime", "version": "…"}`, to check a deployment.
@@ -282,7 +290,9 @@ setup.html           set up a class
 class.html           sign out and sign in (the teacher's home)
 admin.html           everyone out now (admins)
 config.js            client ID, script address, school name (all public)
+manifest.webmanifest name, icons and colours for adding OnTime to a home screen or desktop
 styles.css
+assets/              the stopwatch icon (icon.svg) and the app icons drawn from it
 src/signin.js        Google Identity Services, ID token only
 src/api.js           script calls, session, outbox and retries, demo transport
 src/roster.js        the roster paste parser and name search
@@ -291,7 +301,7 @@ src/class-state.js   open trips with unsent changes applied
 src/ui.js            shared page start-up, header, toasts
 src/landing-page.js, src/setup-page.js, src/class-page.js, src/admin-page.js
 apps-script/         Code.js (pasted into the editor's Code.gs), appsscript.json, and a README with deploy steps
-dev/                 the in-browser Google Sheets stand-in and demo backend
+dev/                 the in-browser Google Sheets stand-in and demo backend, and make-icons.sh
 test/                node:test suites
 PRD.md, README.md
 ```
@@ -332,9 +342,11 @@ Made 15 December 2026:
 4. **OAuth client:** reuse CensorSearch's for now; OnTime gets its own later.
 5. **Who may set up a class:** any school account, for now. Students share the domain, but that's accepted for the pilot.
 6. **Approval:** none needed for the pilot in the author's own classes. OnTime goes to the administration once it's been used and tested.
+7. **An icon on phones and computers:** OnTime is an installable web app (a manifest and icons), not an app-store app. It opens in a window of its own (`display: standalone`), and has no service worker, so no offline copy of the pages.
 
 ## Still open
 
 - **A school role account** to own the data and run the script, before other teachers join (CensorSearch's "Moving to another account" has the steps).
 - **An OAuth client of OnTime's own,** so Google's sign-in says "OnTime".
 - **The school's email domain** for `ALLOWED_DOMAIN`: set it to the part after the @ in the school account.
+- **Google sign-in from the home-screen icon on an iPhone or iPad,** before other teachers are told about the icon. Reports differ on whether Google's sign-in window comes back to a web app opened from the home screen on iOS, so try it on a real iPhone or iPad (and an Android phone) with the live site. If it doesn't come back: on iOS 26 and later, teachers add the icon with **Open as Web App** turned off, so it opens in Safari; on earlier versions they use OnTime in Safari. Or OnTime moves to Google's redirect sign-in, which needs a page on the script to come back to.
