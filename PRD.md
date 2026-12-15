@@ -157,10 +157,9 @@ Four small HTML pages share `config.js`, `styles.css` and the session.
 ### Landing page (`index.html`)
 
 - With a session in the browser, it goes straight to the class page, or to setup for someone with no classes yet, admins included.
-- Otherwise it shows the name, one line ("Bathroom passes that keep their own time") and four points:
-  - One tap to sign a student out, one to sign them back in. OnTime keeps the time.
-  - Live timers: a student out too long turns orange, then red.
-  - Every trip goes into the class's Google Sheet with per-student totals and late rates, so frequent and long trips stand out.
+- Otherwise it shows the name, one line ("Automatically timed one tap bathroom passes") and three points:
+  - Tap to sign a student out, tap again to sign them back in; time is automatically tracked.
+  - Every trip goes into the class's Google Sheet with per-student totals and late rates, so frequent abusers stand out.
   - School leaders see everyone out of class right now.
 - Two buttons: **Sign in with Google**, and **Set up a class** (the same sign-in, then setup). In demo mode, sign-in buttons for the demo accounts take the Google button's place, with **Reset the demo**.
 - Footer: a line on privacy (data stays in the school's Google Workspace, nothing else is collected) and a link to the source.
