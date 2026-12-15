@@ -985,6 +985,26 @@
 
     // --- services --------------------------------------------------------------------------------
 
+    // The script cache, as Google keeps it: strings only, each entry gone after its time (10 minutes unless given, 6
+    // hours at most), keys up to 250 characters. Not part of snapshot(): Google's cache doesn't outlive much either.
+    const cacheEntries = new Map();
+    const scriptCache = {
+      get(k) {
+        const e = cacheEntries.get(String(k));
+        if (!e) return null;
+        if (e.until <= clock()) { cacheEntries.delete(String(k)); return null; }
+        return e.value;
+      },
+      put(k, v, seconds) {
+        const key = String(k);
+        if (key.length > 250) throw new Error('Argument too large: key');
+        const s = seconds === undefined ? 600 : Number(seconds);
+        if (!(s > 0)) throw new Error(signature('CacheService.Cache', 'put', [k, v, seconds]));
+        cacheEntries.set(key, { value: String(v), until: clock() + Math.min(s, 21600) * 1000 });
+      },
+      remove(k) { cacheEntries.delete(String(k)); },
+    };
+
     const scriptProperties = {
       getProperty: k => (Object.prototype.hasOwnProperty.call(state.props, String(k)) ? state.props[String(k)] : null),
       setProperty(k, v) { state.props[String(k)] = String(v); return scriptProperties; },
@@ -1062,6 +1082,7 @@
         },
       },
       LockService: { getScriptLock: () => scriptLock },
+      CacheService: { getScriptCache: () => scriptCache },
       PropertiesService: { getScriptProperties: () => scriptProperties },
       UrlFetchApp: {
         fetch(url, params) {
@@ -1236,6 +1257,7 @@
       },
       triggers: () => state.triggers.map(t => ({ handler: t.handler, everyHours: t.everyHours })),
       properties: () => Object.assign({}, state.props),
+      cacheKeys: () => Array.from(cacheEntries.keys()).filter(k => scriptCache.get(k) !== null),
     };
     return mock;
   }

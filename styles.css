@@ -339,6 +339,17 @@ code {
 .demo-account-name { font-weight: 700; }
 .demo-account-note { font-size: .875rem; color: var(--muted); }
 
+/* The OnTime password form, folded away under Google's button */
+.password-signin { margin: 16px 0 0; padding-top: 4px; border-top: 1px solid var(--line); }
+.password-signin > summary { padding: 12px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.password-signin > summary:hover { color: var(--accent-dark); }
+.password-form { max-width: 26rem; padding: 0 0 4px; }
+.password-note { margin: 0 0 14px; color: var(--muted); font-size: .9375rem; }
+.password-form .field { margin-bottom: 14px; }
+.remember { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; cursor: pointer; }
+.remember input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
+.password-actions { margin: 0; }
+
 /* ---------------------------------------------------------------------------------------------
    Landing page */
 
@@ -653,7 +664,7 @@ legend.step-title + * { clear: both; }
 }
 .field { margin: 0 0 16px; }
 .field > label { display: block; margin: 0 0 6px; font-weight: 600; }
-.field input[type="text"], .field textarea {
+.field input[type="text"], .field input[type="email"], .field input[type="password"], .field textarea {
   width: 100%;
   min-height: 48px;
   padding: 8px 12px;

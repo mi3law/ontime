@@ -171,6 +171,27 @@ test("signIn failures: Google's token refused, no connection, an answer without 
   assert.equal(r.storage.getItem('ontime.session'), null);
 });
 
+test('signInWithPassword sends the email, password and remember once, keeps the session and never the password', async () => {
+  const r = rig({ session: false });
+  const p = r.api.signInWithPassword('  Ms.Rivera@School.test ', ' secret words 1 ', true);
+  assert.deepEqual(r.transport.calls[0].body, { action: 'passwordSession', email: 'Ms.Rivera@School.test', password: ' secret words 1 ', remember: true, sentAt: iso(T0) });
+  r.transport.calls[0].resolve(okAt(T0, { session: { token: 'tok-pw', expiresAt: T0 + 720 * HOUR }, user: USER, classes: [] }));
+  await p;
+  assert.deepEqual(r.api.getSession(), { token: 'tok-pw', expiresAt: T0 + 720 * HOUR, user: USER });
+  assert.ok(![...r.storage.map.values()].some(v => v.includes('secret words')), 'the password is never stored');
+  r.clock.now = T0 + 720 * HOUR - 1;
+  assert.ok(r.api.getSession(), 'a 30-day session lasts 30 days');
+  // remember is true or false, nothing else; a wrong password is refused like Google's token.
+  const q = r.api.signInWithPassword('ms.rivera@school.test', 'wrong', 'yes');
+  assert.equal(r.transport.last().body.remember, false);
+  assert.equal('session' in r.transport.last().body, false, 'a sign-in sends no session');
+  r.transport.last().resolve(fail('auth', "That email and password don't match."));
+  await assert.rejects(q, e => e.code === 'auth' && e.message === "That email and password don't match.");
+  const l = r.api.signInWithPassword('ms.rivera@school.test', 'again');
+  r.transport.last().resolve(fail('locked', 'Too many wrong passwords for this email. Try again in 10 minutes, or sign in with Google.'));
+  await assert.rejects(l, e => e.code === 'locked' && !e.retryable);
+});
+
 test('request adds the action and session, passes answers back, and turns refusals into ApiErrors', async () => {
   const r = rig();
   let p = r.api.request('getClass', { classId: 'class-1', action: 'getOut', session: 'forged' });

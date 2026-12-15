@@ -19,7 +19,8 @@
 // browser.
 //
 // Browser storage, under storagePrefix ('ontime.' live, 'ontime.demo.' in the demo): `session` (the script's own
-// sign-in token, valid 12 hours, never Google's), `outbox` (changes not yet confirmed) and `lastClass`. signOut()
+// sign-in token, valid 12 hours, or 30 days after a password sign-in that asked to be kept; never Google's token or
+// the password), `outbox` (changes not yet confirmed) and `lastClass`. signOut()
 // clears all three.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -53,6 +54,7 @@
     'bad-request': "OnTime couldn't use that change.",
     'already-out': 'This student is already signed out.',
     'not-on-roster': "This student isn't on the class's roster.",
+    locked: 'Too many wrong passwords. Wait a few minutes, then try again.',
   };
 
   class ApiError extends Error {
@@ -508,7 +510,22 @@
     }
 
     async function signIn(idToken) {
-      const answer = await send('session', { idToken: String(idToken == null ? '' : idToken) }, null);
+      return started(await send('session', { idToken: String(idToken == null ? '' : idToken) }, null));
+    }
+
+    // An OnTime password from the private Passwords sheet, for a device not signed in to the school's Google account.
+    // The password goes to the script once and is never stored. remember: keep the session 30 days, not 12 hours.
+    async function signInWithPassword(email, password, remember) {
+      const fields = {
+        email: String(email == null ? '' : email).trim(),
+        password: String(password == null ? '' : password),
+        remember: remember === true,
+      };
+      return started(await send('passwordSession', fields, null));
+    }
+
+    // The script's answer to either sign-in: keep the session, and send any changes waiting for it.
+    function started(answer) {
       const s = isObject(answer.session) ? answer.session : {};
       const expiresAt = Number(s.expiresAt);
       if (typeof s.token !== 'string' || !s.token || !Number.isFinite(expiresAt)) throw new ApiError('server', MESSAGES.unreadable);
@@ -559,6 +576,7 @@
     return {
       getSession,
       signIn,
+      signInWithPassword,
       signOut,
       request,
       queue,

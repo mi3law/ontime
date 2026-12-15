@@ -17,6 +17,8 @@ With no script address in config.js, or with `?demo=1` added to a page's address
 - **Mr. Chen:** one class.
 - **New Teacher:** no classes yet, to try setting one up.
 
+Under them, **Sign in with an OnTime password** works too: every demo account's password is `ontime-demo`.
+
 Nothing leaves the browser: the demo keeps its data in this browser's storage. A banner on every page says it's the demo, and its Reset link starts the demo over.
 
 ## Using it
@@ -24,6 +26,8 @@ Nothing leaves the browser: the demo keeps its data in this browser's storage. A
 ### Signing in
 
 Click **Sign in with Google** and choose your school account. Google tells OnTime who you are and nothing else: OnTime never sees your mail, your Drive or your password. The sign-in lasts 12 hours on that device. **Sign out** ends it sooner; on a shared device, sign out at the end of the day.
+
+**On a phone that isn't signed in to your school Google account,** use an OnTime password instead: tap **Sign in with an OnTime password** under Google's button, type your school email and the password an OnTime admin gave you, and tap **Sign in**. On your own phone, tick **Keep me signed in on this device for 30 days** so you don't type it every day. The password is sent to OnTime once and never kept on the phone. Five wrong passwords within 10 minutes lock password sign-in for your email for 10 minutes (Google sign-in still works). If an admin changes or removes your password, every device that used it is signed out.
 
 After signing in, a teacher with one class goes straight to it, a teacher with several goes to the last one used on that device (tap the class name at the top to switch), and a teacher with none goes to setting one up. That includes an admin with no classes yet: the setup page has **Everyone out** in its header, and the admin page has **Set up a class**.
 
@@ -95,11 +99,13 @@ The admin sheet, "OnTime Admin", is in the OnTime folder, which is shared with t
 | Admins | One email address per row. To add an admin, add them here, then run `shareWithAdmins` once from the script editor so they can open every class sheet ([apps-script/README.md](apps-script/README.md)) |
 | Settings | Late after (7 minutes), Very late after (14 minutes) and the close-out time (17:00). They apply to every class, so "late" means the same everywhere |
 
+**Passwords** for teachers who sign in without Google are in a separate sheet, "OnTime Passwords (keep private)", in the My Drive of the account that runs the script. It isn't in the OnTime folder, so the other admins can't open it: a protected tab of the admin sheet wouldn't do, because protecting a tab only stops edits, not reading. To give a teacher a password, add a row: their school email, a password of at least 8 characters used nowhere else, and optionally their name. Changing or deleting the row signs them out of every device that used the old password. Step by step: [apps-script/README.md](apps-script/README.md#giving-a-teacher-a-password).
+
 ## Setting it up
 
 OnTime needs one Apps Script web app, deployed once by the account that will own the data: a school account for the pilot, a school role account before other teachers join.
 
-1. **Deploy the script,** following [apps-script/README.md](apps-script/README.md): create the project, set its script properties (the Google client ID, the school's email domain and the first admins), run `setup` once, and deploy it as a web app. `setup` creates the OnTime folder, the admin sheet and the hourly close-out.
+1. **Deploy the script,** following [apps-script/README.md](apps-script/README.md): create the project, set its script properties (the Google client ID, the school's email domain and the first admins), run `setup` once, and deploy it as a web app. `setup` creates the OnTime folder, the admin sheet, the private Passwords sheet and the hourly close-out.
 2. **Point the pages at it:** paste the web app's `/exec` address into `scriptUrl` in [config.js](config.js) and commit. The pages then leave demo mode. GitHub Pages lets browsers keep config.js for up to 10 minutes, so a browser that opened the demo may show it a while longer: force-reload the page (Shift and Reload, or Ctrl+Shift+R / Cmd+Shift+R). You're live when the demo banner is gone and Google's sign-in button shows.
 3. **Publish the pages** with GitHub Pages: in the repository's **Settings**, **Pages**, deploy from the `main` branch, root folder. The site is then at `https://<owner>.github.io/ontime/`. That path is the repository's name, and GitHub Pages treats it as case-sensitive (a repository named `OnTime` would only answer at `/OnTime/`), so keep the repository's name lowercase.
 
@@ -129,7 +135,7 @@ Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every shee
 | [styles.css](styles.css), [assets/](assets/) | The look: calm and mobile-first, large tap targets, and status colours that always come with a word |
 | [src/ui.js](src/ui.js) | What the pages share: start-up, demo mode, the header, sign-in buttons, messages and the sync status |
 | [src/api.js](src/api.js) | Talking to the script: the session, requests, and the outbox that keeps taps on the device until the script confirms them |
-| [src/signin.js](src/signin.js) | Google's sign-in button; it asks Google only who the teacher is |
+| [src/signin.js](src/signin.js) | Google's sign-in button; it asks Google only who the teacher is. The OnTime password form is in `ui.js` |
 | [src/roster.js](src/roster.js) | The roster paste parser, and the name search and sort |
 | [src/timing.js](src/timing.js) | The timing rules (7 and 14 minutes), timers and durations |
 | [src/class-state.js](src/class-state.js) | A class's open trips, with the changes not yet confirmed on top |
@@ -158,6 +164,7 @@ The tests run offline on made-up data, and on GitHub Actions for every push.
 - Student names, emails and trips are student records. They live only in the school's Google Workspace, in a folder owned by the script's account, never in this repository. Nothing goes anywhere else, and there are no analytics.
 - A teacher sees their own classes, admins see everything, and students see nothing.
 - Signing in asks Google only who the teacher is. The page sends Google's answer once to OnTime's script, which checks it with Google and gives back a sign-in of its own, valid for 12 hours.
-- The browser keeps only that sign-in, the taps not yet sent and the last class used. Sign out clears them. The demo also keeps its made-up data in the browser.
+- An OnTime password, for a device not signed in to the school's Google account, is checked by the script against the private Passwords sheet and never kept in the browser.
+- The browser keeps only that sign-in (12 hours, or 30 days after a password sign-in that asked to be kept), the taps not yet sent and the last class used. Sign out clears them. The demo also keeps its made-up data in the browser.
 - The repository holds only code and settings. The client ID and the script's address are public by design; rosters, exports and admins' email addresses never go in it.
 - The pilot runs in one teacher's own classes. Before OnTime goes to other teachers, the school's administration sees it and decides on rollout, including how students are told what counts as late. The colours prompt a conversation; they aren't an automatic consequence.

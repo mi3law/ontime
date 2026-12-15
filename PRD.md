@@ -1,6 +1,6 @@
 # OnTime — PRD
 
-Draft of 15 December 2026, revised the same day with the first [decisions](#decisions) and after the first build's review. Turns the first feature list into a buildable minimum viable product (MVP).
+Draft of 15 December 2026, revised the same day with the first [decisions](#decisions), after the first build's review, and with [password sign-in](#password-sign-in) for devices not signed in to the school's Google account. Turns the first feature list into a buildable minimum viable product (MVP).
 
 ## Overview
 
@@ -49,6 +49,7 @@ OnTime replaces the paper bathroom sign-out sheet. The teacher taps a student's 
 | X and Y minutes | 7 and 14 minutes, set school-wide in the admin sheet | "Late" must mean the same in every class for the admin totals to compare |
 | Roster entered once | The class sheet's Roster tab stays the roster; edits there reach the app | Students transfer in and out all year |
 | (none) | A demo mode that runs entirely in the browser | Try every page, and test it, before the script is deployed |
+| Google sign-in only | Google sign-in, or an OnTime password set by the script's account in a private sheet | Some teachers use OnTime on a phone that isn't signed in to their school Google account, and don't want to add it there |
 
 ## Architecture
 
@@ -70,7 +71,7 @@ Teacher's browser ──(sign-in: who they are)──▶ Apps Script ──▶ O
 - Teachers need no access to the admin sheet or to each other's sheets, and the page never gets permission to open anyone's Drive. It asks Google only who the teacher is.
 - The data lives in the school's Workspace, owned by an account that outlives any one teacher.
 
-**Sign-in.** The page shows Google Identity Services' "Sign in with Google" button, which returns an ID token: proof of who the teacher is, with no access to their data. The page sends it once to the script, which checks it with Google (`oauth2.googleapis.com/tokeninfo`): issued for OnTime's client ID, email verified, and from the school's domain when `ALLOWED_DOMAIN` is set. The script then returns its own session token, signed with a secret kept in Script Properties and valid for 12 hours. The page keeps it in localStorage so a reload doesn't need a new sign-in, and sends it with every request. The script checks its signature and expiry itself, so it calls Google only at sign-in.
+**Sign-in.** The page shows Google Identity Services' "Sign in with Google" button, which returns an ID token: proof of who the teacher is, with no access to their data. The page sends it once to the script, which checks it with Google (`oauth2.googleapis.com/tokeninfo`): issued for OnTime's client ID, email verified, and from the school's domain when `ALLOWED_DOMAIN` is set. The script then returns its own session token, signed with a secret kept in Script Properties and valid for 12 hours. The page keeps it in localStorage so a reload doesn't need a new sign-in, and sends it with every request. The script checks its signature and expiry itself, so it calls Google only at sign-in. A teacher whose device isn't signed in to their school account can use an OnTime password instead (see [Password sign-in](#password-sign-in)).
 
 **OAuth client.** For now OnTime reuses CensorSearch's Internal OAuth client in the school's Google Cloud project. It already allows `https://mi3law.github.io` and `http://localhost:8765`, so nothing needs changing. Google's sign-in screen says "CensorSearch" until OnTime gets a client of its own. Because the client is Internal, only school accounts can sign in to the pages: the author's personal Gmail can open the admin sheet and the class sheets once they're shared with it, but can't sign in to the admin page.
 
@@ -82,11 +83,22 @@ Teacher's browser ──(sign-in: who they are)──▶ Apps Script ──▶ O
 
 **Time zone.** Asia/Kuwait, set in `appsscript.json` and on every sheet the script creates. Change it in `appsscript.json` for a school elsewhere.
 
-**Demo mode.** With no script address in `config.js` (or with `?demo=1` in the address), the pages run the real `apps-script/Code.js` inside the browser, against an in-memory copy of Google Sheets kept in localStorage. It comes with sample classes, students and trips, and with sign-in buttons for made-up demo accounts instead of Google. Nothing leaves the browser. Demo mode is for trying OnTime out, for showing it to colleagues, and for testing the pages without deploying anything. Every page says clearly when it's in demo mode.
+**Demo mode.** With no script address in `config.js` (or with `?demo=1` in the address), the pages run the real `apps-script/Code.js` inside the browser, against an in-memory copy of Google Sheets kept in localStorage. It comes with sample classes, students and trips, and with sign-in buttons for made-up demo accounts instead of Google. Every demo account's OnTime password is `ontime-demo`, so password sign-in can be tried too. Nothing leaves the browser. Demo mode is for trying OnTime out, for showing it to colleagues, and for testing the pages without deploying anything. Every page says clearly when it's in demo mode.
 
 **Limits.** Every request runs as the script's account. Google allows that account 30 script runs at once, and the lock makes writes wait their turn (about a second each). That's plenty for a pilot and should hold for a whole school: check the script's Executions page during the pilot before every teacher joins. Sign-in checks use URL fetches, capped at 100,000 a day.
 
 **If the school blocks web apps open to "Anyone".** Plan B is to serve the pages from Apps Script itself, open to "Anyone in the school". Google then handles sign-in and no OAuth client is needed, but the pages are slower and less polished. CensorSearch's script ran open to "Anyone" at this school, so plan A should work.
+
+### Password sign-in
+
+Some teachers use OnTime on a phone that isn't signed in to their school Google account, and don't want to add the account to it. For them the sign-in box has a second way in, folded away under Google's button: **Sign in with an OnTime password**. It works like TerminalTimeshare's teacher passcode, so OnTime still needs no sign-in service of its own:
+
+- **Where passwords live.** In a separate sheet, "OnTime Passwords (keep private)", that `setup()` makes in the script account's My Drive, outside the OnTime folder and shared with no one. Not in a protected tab of the admin sheet: protecting a tab only stops edits, so every admin, who can open the admin sheet, could still read every password. One row per teacher: Email · Password · Name (optional, shown in OnTime) · Note. The script's account (the superadmin) types them, and gives each teacher theirs.
+- **Which rows work.** A valid email, from the school's domain when `ALLOWED_DOMAIN` is set, and a password of at least 8 characters. The first row for an email counts. `setup()` logs how many teachers have a password and which rows don't work.
+- **Signing in.** The page sends the email and password once to the script, which compares them with the sheet and answers the same session as a Google sign-in. The password is never stored on the device. "Keep me signed in on this device for 30 days" makes the session last 30 days instead of 12 hours, for a teacher's own phone.
+- **Ending it.** Each password session carries a signed mark of the password it was made with, and the script checks it on every request. Changing or deleting a teacher's row signs them out of every device that used the password, at their next tap. Their Google sign-ins are unaffected.
+- **Guessing.** A wrong password and an email with no password get the same answer ("That email and password don't match"), so the page never tells who has one. Five wrong passwords for one email within 10 minutes lock that email's password sign-in for 10 minutes, the right password included. The count is kept in Apps Script's cache, under a signature of the email rather than the address. Someone guessing can keep a teacher out of password sign-in 10 minutes at a time; Google sign-in still works.
+- **Costs.** A password session opens the passwords sheet on each request, a fraction of a second more than a Google session, and never calls Google.
 
 ## Data model
 
@@ -103,6 +115,10 @@ Owned by the script's account and shared with the admins as Editors, so they can
    The script updates a class's row after each sign-in in that class; Out now is a formula over Signed out now. This tab is also the script's list of classes, found by Class ID: sorting it is fine, but deleting a row removes that class from OnTime.
 3. **Admins.** One email per row (column A), with an optional note (column B). Everyone listed here can open the admin page. `setup()` fills it in from the `INITIAL_ADMINS` script property (the author's school and personal accounts), so no email address is ever written into the code. To add or remove an admin, edit this tab.
 4. **Settings.** Late after (minutes, 7) · Very late after (minutes, 14) · Close-out time (17:00). A grey In use column shows the thresholds in force: the typed values when they make sense (numbers above 0, Very late above Late), else 7 and 14. The Status formulas read it, so the sheet and the pages always agree.
+
+### Passwords sheet: "OnTime Passwords (keep private)"
+
+In the script account's My Drive, outside the OnTime folder, shared with no one. One tab, Passwords: Email · Password (plain text, so leading zeros stay) · Name (optional) · Note, with a note beside the table on what makes a row work and why the sheet stays private. The script reads the first tab whatever its name. See [Password sign-in](#password-sign-in).
 
 ### Class sheet: "OnTime · <Class> · <Teacher>"
 
@@ -167,7 +183,7 @@ Four small HTML pages share `config.js`, `styles.css` and the session.
 
 ### Signing in
 
-Signing in has no page of its own: the Google button appears on the landing page and on setup. After sign-in:
+Signing in has no page of its own: the Google button appears on the landing page, on setup, and in the class page's "sign in again" banner. Under it, folded away, **Sign in with an OnTime password** opens a form: school email, password, "Keep me signed in on this device for 30 days (only on your own device)", and Sign in. It opens by itself when Google's sign-in can't load. A wrong password empties the password box for another try. After sign-in, either way:
 
 - A teacher with one class goes to it. With several, they get the class picker (the last class used on that device comes first). With none, setup, admins included (the pilot teacher is an admin).
 - An admin also gets an "Everyone out" link in the header.
@@ -222,6 +238,7 @@ Every call is a POST to the script's `/exec` address with a `text/plain` body of
 | Action | Who may call it | What it does |
 | --- | --- | --- |
 | `session {idToken}` | anyone with a school account | Checks the ID token; returns a session, the user (name, email, whether they're an admin), their classes and the thresholds |
+| `passwordSession {email, password, remember?}` | anyone with a row in the Passwords sheet | Checks the password; returns the same as `session`. With `remember: true` the session lasts 30 days |
 | `me {}` | anyone signed in | The same user, classes and thresholds, for a page that already has a session |
 | `createClass {requestId, name, room, teacherName, students}` | anyone signed in | Creates and shares the class sheet and registers it; returns the class. A repeat with the same `requestId` returns the same class (or `busy` while it's still being built) |
 | `getClass {classId}` | the class's teacher | Returns the roster, the open trips (this class and the teacher's others), the thresholds and the server time. Adds today to Days, and brings Summary and the student tabs up to date with the Roster (at most 200 students; at most 5 new student tabs per call, so the lock stays short and the rest follow on the next refresh) |
@@ -231,21 +248,22 @@ Every call is a POST to the script's `/exec` address with a `text/plain` body of
 | `tripUndo {classId, eventId, reopen?}` | the class's teacher | Deletes an open trip, or reopens one closed in the last 30 minutes. With `reopen: true` (the page undoing a sign-in) it never deletes, so a repeated undo can't lose the trip |
 | `getOut {}` | admins | Every row of Signed out now, and the server time |
 
-Error codes: `auth` (no session, or it has run out: sign in again), `forbidden`, `not-found`, `bad-request`, `already-out`, `not-on-roster`, `busy` (the lock was taken: try again) and `server`. The outbox retries `busy`, `server` and network failures, waits for a new sign-in after `auth`, and drops anything else, telling the page so it can catch up.
+Error codes: `auth` (no session, or it has run out: sign in again), `forbidden`, `not-found`, `bad-request`, `already-out`, `not-on-roster`, `busy` (the lock was taken: try again), `locked` (too many wrong passwords for that email: wait 10 minutes) and `server`. The outbox retries `busy`, `server` and network failures, waits for a new sign-in after `auth`, and drops anything else, telling the page so it can catch up.
 
 Functions that run without a request:
 
 - `closeOut()`, an hourly trigger ([Timing rules](#timing-rules)). If a class sheet won't open, its trips wait for the next run, for up to 3 days.
-- `setup()`, run once from the script editor: it creates the folder and the admin sheet, fills in Admins, makes the session secret and installs the trigger.
+- `setup()`, run once from the script editor: it creates the folder, the admin sheet and the private Passwords sheet, fills in Admins, makes the session secret and installs the trigger. It logs how many teachers have a password.
 - `shareWithAdmins()`, run after adding an admin: shares the folder with everyone on the Admins tab.
 
 ## Privacy and policy
 
 - Student names, emails and trips are student records. They live only in the school's Google Workspace, in a folder owned by the script's account: never in the GitHub repository. Nothing goes anywhere else, and there are no analytics.
 - Who sees what: a teacher sees their own classes, admins see everything, students see nothing.
-- The browser keeps only the session (12 hours), the outbox of unsent taps and the last class used. Sign out clears them, so on a shared device teachers should sign out at the end of the day. Demo mode also keeps its made-up data in the browser.
+- The browser keeps only the session (12 hours, or 30 days after a password sign-in that asked to be kept), the outbox of unsent taps and the last class used. It never keeps a password. Sign out clears them, so on a shared device teachers should sign out at the end of the day. Demo mode also keeps its made-up data in the browser.
 - The pilot runs in the author's own classes. Before OnTime goes to other teachers, the school's administration sees it and decides on rollout, including how students are told (what counts as late, and that teachers can excuse a trip). The colours prompt a conversation; they aren't an automatic consequence.
-- The repository holds only code and settings. The client ID and script address are public by design. Rosters, exports and admin email addresses never go in it: admins are set in a script property and the Admins tab.
+- The repository holds only code and settings. The client ID and script address are public by design. Rosters, exports, admin email addresses and passwords never go in it: admins are set in a script property and the Admins tab, passwords in the private Passwords sheet.
+- OnTime passwords are kept as typed, in a sheet only the script's account can open, as TerminalTimeshare keeps its passcode. Teachers should get a password used nowhere else.
 
 ## Non-goals for the MVP
 
@@ -302,7 +320,7 @@ PRD.md, README.md
   - the roster parser, for each format above, junk lines and duplicates
   - the timing rules at their edges (6:59, 7:00, 13:59, 14:00), and `timing.js` and `Code.js` agreeing
   - the outbox's order, retries and duplicate protection
-  - `Code.js` against the Google stand-in: setup, sign-in (good, wrong client, unverified, wrong domain, expired, forged session), a whole trip, retries, undo, close-out, roster changes, and who may call what
+  - `Code.js` against the Google stand-in: setup, sign-in (good, wrong client, unverified, wrong domain, expired, forged session), password sign-in (right, wrong, locked out, changed or deleted password), a whole trip, retries, undo, close-out, roster changes, and who may call what
 
 ## Milestones
 
@@ -332,6 +350,7 @@ Made 15 December 2026:
 4. **OAuth client:** reuse CensorSearch's for now; OnTime gets its own later.
 5. **Who may set up a class:** any school account, for now. Students share the domain, but that's accepted for the pilot.
 6. **Approval:** none needed for the pilot in the author's own classes. OnTime goes to the administration once it's been used and tested.
+7. **Password sign-in** for phones not signed in to the school's Google account, like TerminalTimeshare's teacher passcode, rather than a sign-in service of OnTime's own. Passwords go in a separate private sheet, not a protected tab of the admin sheet, because protection only stops edits and every admin can read the admin sheet. Five wrong tries lock an email for 10 minutes; a teacher may stay signed in for 30 days on their own device.
 
 ## Still open
 
