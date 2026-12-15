@@ -13,5 +13,5 @@ window.ONTIME_CONFIG = {
   // Deploying the script and getting this address: apps-script/README.md.
   scriptUrl: '',
   // Where the source code lives; linked in the footer.
-  repoUrl: 'https://github.com/mi3law/OnTime',
+  repoUrl: 'https://github.com/mi3law/ontime',
 };

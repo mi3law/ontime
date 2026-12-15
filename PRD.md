@@ -54,7 +54,7 @@ OnTime replaces the paper bathroom sign-out sheet. The teacher taps a student's 
 
 Three parts:
 
-1. **Static pages on GitHub Pages** (`https://mi3law.github.io/OnTime/`): HTML, CSS and plain JavaScript, no build step, no dependencies, as in CensorSearch.
+1. **Static pages on GitHub Pages** (`https://mi3law.github.io/ontime/`): HTML, CSS and plain JavaScript, no build step, no dependencies, as in CensorSearch.
 2. **One Apps Script web app**, the only thing that reads or writes the sheets. It's deployed with "Execute as: Me" and "Who has access: Anyone", and it checks every request's sign-in itself. For the pilot it runs under the author's school account; before rollout it moves to a school role account (see [Still open](#still-open)).
 3. **Google Sheets in one Drive folder** owned by that account: the admin sheet, and one sheet per class.
 

@@ -4,14 +4,14 @@ Bathroom passes that keep their own time. OnTime replaces the paper sign-out she
 
 No server of our own and no database: static pages on GitHub Pages, one Apps Script web app, and Google Sheets in the school's Google Workspace, which is the only place student data lives. Teachers sign in with their school Google account.
 
-**Try it:** <https://mi3law.github.io/OnTime/> (served from the `main` branch). Until the script's address is in [config.js](config.js), the pages run as a [demo](#trying-the-demo), entirely in the browser.
+**Try it:** <https://mi3law.github.io/ontime/> (served from the `main` branch). Until the script's address is in [config.js](config.js), the pages run as a [demo](#trying-the-demo), entirely in the browser.
 
 - [PRD.md](PRD.md): requirements, and the decisions behind them
 - [apps-script/README.md](apps-script/README.md): deploying the script, step by step
 
 ## Trying the demo
 
-With no script address in config.js, or with `?demo=1` added to a page's address (for example `https://mi3law.github.io/OnTime/?demo=1`), OnTime runs as a demo: the real script runs inside the browser, against a stand-in for Google Sheets, with made-up classes, students and trips. In place of Google's button, the landing page has a sign-in button for each demo account:
+With no script address in config.js, or with `?demo=1` added to a page's address (for example `https://mi3law.github.io/ontime/?demo=1`), OnTime runs as a demo: the real script runs inside the browser, against a stand-in for Google Sheets, with made-up classes, students and trips. In place of Google's button, the landing page has a sign-in button for each demo account:
 
 - **Ms. Rivera:** two classes, with students out right now. She's also an admin, so she can open the admin page.
 - **Mr. Chen:** one class.
@@ -101,7 +101,7 @@ OnTime needs one Apps Script web app, deployed once by the account that will own
 
 1. **Deploy the script,** following [apps-script/README.md](apps-script/README.md): create the project, set its script properties (the Google client ID, the school's email domain and the first admins), run `setup` once, and deploy it as a web app. `setup` creates the OnTime folder, the admin sheet and the hourly close-out.
 2. **Point the pages at it:** paste the web app's `/exec` address into `scriptUrl` in [config.js](config.js) and commit. The pages then leave demo mode. GitHub Pages lets browsers keep config.js for up to 10 minutes, so a browser that opened the demo may show it a while longer: force-reload the page (Shift and Reload, or Ctrl+Shift+R / Cmd+Shift+R). You're live when the demo banner is gone and Google's sign-in button shows.
-3. **Publish the pages** with GitHub Pages: in the repository's **Settings**, **Pages**, deploy from the `main` branch, root folder. The site is then at `https://<owner>.github.io/OnTime/`. The path matches the repository's name exactly, capitals included: `/ontime/` doesn't find it.
+3. **Publish the pages** with GitHub Pages: in the repository's **Settings**, **Pages**, deploy from the `main` branch, root folder. The site is then at `https://<owner>.github.io/ontime/`. That path is the repository's name, and GitHub Pages treats it as case-sensitive (a repository named `OnTime` would only answer at `/OnTime/`), so keep the repository's name lowercase.
 
 Admins are never written into the code or this repository. They come from the `INITIAL_ADMINS` script property, which `setup` copies into the Admins tab, and from the Admins tab itself. For now any school account can set up a class; a list of who may is planned for later.
 
