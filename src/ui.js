@@ -31,6 +31,15 @@
     loadingGoogle: 'Loading Google sign-in…',
     noSignIn: "Google sign-in isn't available on this page. Reload to try again.",
     pickDemo: 'Sign in as one of the demo accounts:',
+    passwordSummary: 'Sign in with an OnTime password',
+    passwordNote: "For a phone or other device that isn't signed in to your school Google account. An OnTime admin gives you the password.",
+    passwordDemo: pw => "In the demo, every account's password is " + pw + '.',
+    passwordEmail: 'School email',
+    passwordLabel: 'OnTime password',
+    passwordRemember: 'Keep me signed in on this device for 30 days (only on your own device)',
+    passwordSubmit: 'Sign in',
+    needEmail: 'Type your school email.',
+    needPassword: 'Type your OnTime password.',
   };
 
   const str = v => (v == null ? '' : String(v));
@@ -314,8 +323,50 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Sign-in: Google's button (live), or one button per made-up account (demo). onSignedIn gets the script's session
-  // answer ({ session, user, classes, thresholds, adminSheetUrl? }).
+  // Sign-in: Google's button (live), or one button per made-up account (demo), and below it, folded away, a form for
+  // an OnTime password (for a phone or other device that isn't signed in to the school's Google account). onSignedIn
+  // gets the script's session answer ({ session, user, classes, thresholds, adminSheetUrl? }).
+
+  let formCount = 0;
+
+  // The password form. attempt(run, lines) is renderSignIn's: it runs the sign-in and shows how it went in lines.
+  function passwordForm(ctx, attempt) {
+    const n = ++formCount;
+    const emailId = 'signin-email-' + n;
+    const passId = 'signin-password-' + n;
+    const email = el('input', { type: 'email', id: emailId, name: 'email', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', inputmode: 'email' });
+    const password = el('input', { type: 'password', id: passId, name: 'password', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false' });
+    const remember = el('input', { type: 'checkbox', name: 'remember' });
+    const submit = el('button', { type: 'submit', class: 'button primary' }, TEXT.passwordSubmit);
+    const status = el('p', { class: 'signin-status', role: 'status', 'aria-live': 'polite' });
+    const error = el('p', { class: 'error', role: 'alert', hidden: true });
+    const demo = ctx.demo && window.OnTimeDemo && window.OnTimeDemo.password ? str(window.OnTimeDemo.password) : '';
+
+    function send(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();   // the page never navigates (CSP: form-action 'none')
+      const address = email.value.trim();
+      if (!address) { showError(error, TEXT.needEmail); email.focus(); return; }
+      if (!password.value.trim()) { showError(error, TEXT.needPassword); password.focus(); return; }
+      attempt(() => ctx.api.signInWithPassword(address, password.value, remember.checked), {
+        status,
+        error,
+        onFail(err) {
+          if (err && err.code === 'auth') password.value = '';   // a wrong password: type it again
+          password.focus();
+        },
+      });
+    }
+
+    const form = el('form', { class: 'password-form', novalidate: true, onsubmit: send },
+      el('p', { class: 'password-note' }, demo ? TEXT.passwordDemo(demo) : TEXT.passwordNote),
+      el('div', { class: 'field' }, el('label', { for: emailId }, TEXT.passwordEmail), email),
+      el('div', { class: 'field' }, el('label', { for: passId }, TEXT.passwordLabel), password),
+      el('label', { class: 'remember' }, remember, el('span', null, TEXT.passwordRemember)),
+      el('p', { class: 'password-actions' }, submit),
+      status, error);
+    const root = el('details', { class: 'password-signin' }, el('summary', null, TEXT.passwordSummary), form);
+    return { root, form, error, buttons: [submit], open() { root.open = true; } };
+  }
 
   function renderSignIn(container, opts) {
     const o = opts || {};
@@ -324,24 +375,35 @@
     const errorLine = el('p', { class: 'error', role: 'alert', hidden: true });
     let busy = false;
     let buttons = [];
+    let pw = null;
 
-    const setBusy = b => { busy = b; for (const x of buttons) x.disabled = b; };
-    // getToken: () => the ID token (Google's, or a demo one), read inside the promise so a throw shows as an error.
-    function useToken(getToken) {
+    const setBusy = b => {
+      busy = b;
+      for (const x of buttons.concat(pw ? pw.buttons : [])) x.disabled = b;
+    };
+    // run: () => the script's session answer, called inside the promise so a throw shows as an error. lines: where
+    // "Signing in…" and a failure show ({ status, error, onFail? }); by default, under Google's or the demo's buttons.
+    function attempt(run, lines) {
       if (busy) return;
+      const l = lines || { status, error: errorLine };
       setBusy(true);
-      status.textContent = TEXT.signingIn;
+      l.status.textContent = TEXT.signingIn;
       showError(errorLine, null);
-      Promise.resolve().then(() => ctx.api.signIn(getToken())).then(answer => {
+      if (pw) showError(pw.error, null);
+      Promise.resolve().then(run).then(answer => {
         setBusy(false);
-        status.textContent = '';
+        l.status.textContent = '';
         if (typeof o.onSignedIn === 'function') o.onSignedIn(answer);
       }, err => {
         setBusy(false);
-        status.textContent = '';
-        showError(errorLine, err);
+        l.status.textContent = '';
+        showError(l.error, err);
+        if (typeof l.onFail === 'function') l.onFail(err);
       });
     }
+    // getToken: () => the ID token (Google's, or a demo one).
+    const useToken = getToken => attempt(() => ctx.api.signIn(getToken()));
+    pw = passwordForm(ctx, attempt);
 
     if (ctx.demo) {
       const demo = window.OnTimeDemo;
@@ -351,22 +413,25 @@
         onclick: () => useToken(() => demo.idTokenFor(a.email)),
       }, el('span', { class: 'demo-account-name' }, str(a.label || a.name || a.email)),
       a.description ? [' ', el('span', { class: 'demo-account-note' }, str(a.description))] : null));
-      container.replaceChildren(el('p', { class: 'demo-accounts-intro' }, TEXT.pickDemo), el('div', { class: 'demo-accounts' }, buttons), status, errorLine);
+      container.replaceChildren(el('p', { class: 'demo-accounts-intro' }, TEXT.pickDemo), el('div', { class: 'demo-accounts' }, buttons), status, errorLine, pw.root);
       return;
     }
 
     const slot = el('div', { class: 'google-button' });
-    container.replaceChildren(slot, status, errorLine);
-    if (!ctx.signIn) { showError(errorLine, TEXT.noSignIn); return; }
+    container.replaceChildren(slot, status, errorLine, pw.root);
+    // Google's button can't be drawn (its script blocked, or no client ID): the password form is the way in.
+    const googleFailed = err => {
+      status.textContent = '';
+      showError(errorLine, err);
+      if (err && (err.code === 'load' || err.code === 'config')) pw.open();
+    };
+    if (!ctx.signIn) { showError(errorLine, TEXT.noSignIn); pw.open(); return; }
     status.textContent = TEXT.loadingGoogle;
     Promise.resolve().then(() => ctx.signIn.renderButton(slot, {
       text: o.text || 'signin_with',
       onCredential: idToken => useToken(() => idToken),
-      onError: err => { status.textContent = ''; showError(errorLine, err); },
-    })).then(() => { if (!busy) status.textContent = ''; }, err => {
-      status.textContent = '';
-      showError(errorLine, err);
-    });
+      onError: googleFailed,
+    })).then(() => { if (status.textContent === TEXT.loadingGoogle) status.textContent = ''; }, googleFailed);
   }
 
   // ---------------------------------------------------------------------------------------------

@@ -290,6 +290,7 @@ function fakeScript(clock) {
   const s = {
     clock,
     users: new Map(),        // email → { name, isAdmin }
+    passwords: new Map(),    // email → an OnTime password (passwordSession)
     sessions: new Map(),     // token → email
     classes: [],             // { classId, name, room, block, teacherName, teacherEmail, roster, created }
     trips: new Map(),        // eventId → { eventId, classId, email, name, outAt, inAt, result }
@@ -328,6 +329,13 @@ function fakeScript(clock) {
 
   s.answer = body => {
     if (body.action === 'session') return fail('auth', "Google didn't confirm this sign-in.");
+    if (body.action === 'passwordSession') {
+      const who = String(body.email || '').trim().toLowerCase();
+      if (!s.users.has(who) || s.passwords.get(who) !== String(body.password || '').trim()) return fail('auth', "That email and password don't match.");
+      const session = s.session(who);
+      if (body.remember === true) session.expiresAt = clock.now + 720 * HOUR;
+      return ok(Object.assign({ session: { token: session.token, expiresAt: session.expiresAt } }, home(who)));
+    }
     const email = s.sessions.get(body.session);
     if (!email) return fail('auth', 'Your sign-in has run out. Sign in again.');
     const cls = () => s.classes.find(c => c.classId === body.classId && c.teacherEmail === email);

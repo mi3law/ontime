@@ -85,6 +85,52 @@ test('landing page with a session: next, else a class, else setup, an admin with
   assert.equal(s.script.calls.length, asked, 'nothing asked of the script');
 });
 
+test('landing page: the OnTime password form signs a teacher in without Google, and on to their class', async () => {
+  const s = classScript();
+  s.script.passwords.set(RIVERA, 'correct horse 42');
+  const page = await openPage('index.html', { script: s.script, clock: s.clock });
+  const details = page.$('signin').querySelector('details');
+  assert.ok(details, 'the password form is in the sign-in box, folded away');
+  assert.equal(page.text(details.querySelector('summary')), 'Sign in with an OnTime password');
+  assert.ok(!details.open, 'closed while Google sign-in loads');
+  const form = details.querySelector('form');
+  const email = form.querySelector('input[type="email"]');
+  const password = form.querySelector('input[type="password"]');
+  const remember = form.querySelector('input[type="checkbox"]');
+  assert.equal(email.getAttribute('autocomplete'), 'username', 'password managers can fill it');
+  assert.equal(password.getAttribute('autocomplete'), 'current-password');
+  for (const box of [email, password]) assert.ok(form.querySelector(`label[for="${box.id}"]`), 'each box has its label');
+  // Google's script never loads (a filter blocks it): the form opens by itself.
+  await page.advance(20000);
+  assert.equal(details.open, true);
+
+  const error = form.querySelector('.error');
+  const submit = async () => { const ev = page.doc.fire(form, 'submit'); await page.settle(); return ev; };
+  assert.equal((await submit()).defaultPrevented, true, 'the page never navigates');
+  assert.equal(error.textContent, 'Type your school email.');
+  email.value = ' Ms.Rivera@school.test ';
+  await submit();
+  assert.equal(error.textContent, 'Type your OnTime password.');
+  assert.equal(s.script.callsOf('passwordSession').length, 0, 'nothing sent until both are typed');
+  // A wrong password: refused, and the password box emptied for another try.
+  password.value = 'wrong password';
+  await submit();
+  assert.equal(error.textContent, "That email and password don't match.");
+  assert.equal(error.hidden, false);
+  assert.equal(password.value, '');
+  assert.deepEqual(page.replaced, []);
+  // The right one, kept for 30 days: signed in, and straight to the class.
+  password.value = 'correct horse 42';
+  remember.checked = true;
+  await submit();
+  const sent = s.script.callsOf('passwordSession').pop();
+  assert.deepEqual([sent.email, sent.password, sent.remember, 'session' in sent], ['Ms.Rivera@school.test', 'correct horse 42', true, false]);
+  assert.deepEqual(page.replaced, ['class.html?c=class-1']);
+  const stored = page.storage.getItem('ontime.session');
+  assert.equal(JSON.parse(stored).expiresAt, s.clock.now + 720 * HOUR);
+  assert.ok(![...page.storage.map.values()].some(v => String(v).includes('correct horse')), 'the password is never stored');
+});
+
 test('admin page: Set up a class for an admin with no classes, Your classes for one with some', async () => {
   const s = classScript();
   const page = await openPage('admin.html', { script: s.script, clock: s.clock, session: ADMIN });

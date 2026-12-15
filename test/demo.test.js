@@ -85,6 +85,19 @@ t('the three demo accounts sign in: Rivera (admin, two classes), Chen (one class
   assert.deepEqual([n.user.name, n.user.isAdmin, n.classes], ['New Teacher', false, []]);
 });
 
+t('every demo account signs in with the demo password too; a wrong one is refused', async () => {
+  const { demo } = await seeded();
+  assert.equal(demo.password, 'ontime-demo');
+  for (const a of demo.accounts) {
+    const r = await demo.handle({ action: 'passwordSession', email: a.email, password: demo.password });
+    assert.equal(r.ok, true, `${a.email}: ${JSON.stringify(r)}`);
+    assert.deepEqual([r.user.email, r.user.name], [a.email, a.name]);
+    assert.equal((await ask(demo, r.session.token, 'me')).ok, true);
+  }
+  const wrong = await demo.handle({ action: 'passwordSession', email: CHEN, password: 'not-the-password' });
+  assert.deepEqual([wrong.ok, wrong.code], [false, 'auth']);
+});
+
 t('right now: Period 3 has three out (2, 9, 16 min), Period 5 one (40 min), Biology two (5, 15 min)', async () => {
   const { demo, clock } = await seeded();
   const r = await signIn(demo, RIVERA);
@@ -291,7 +304,7 @@ t('in a page, the three scripts define window.OnTimeDemo and the Google stand-in
   run('dev/demo-backend.js');
   assert.deepEqual(Object.getOwnPropertyNames(win).filter(k => !before.has(k)), ['OnTimeDemo']);
   const demo = win.OnTimeDemo;
-  assert.deepEqual(Object.keys(demo).sort(), ['accounts', 'handle', 'idTokenFor', 'ready', 'reset']);
+  assert.deepEqual(Object.keys(demo).sort(), ['accounts', 'handle', 'idTokenFor', 'password', 'ready', 'reset']);
   await demo.ready;
   assert.equal(typeof win.SpreadsheetApp.openById, 'function', 'the stand-in is installed on the page');
   assert.ok(storage.getItem(STATE_KEY), 'the demo is saved');

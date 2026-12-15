@@ -18,6 +18,8 @@
   const DOMAIN = 'demo.school';
   const MIN = 60 * 1000;
   const SERVER_ERROR = "Something went wrong in OnTime's script. Try again.";
+  // Every demo account's OnTime password, in the demo's Passwords sheet, so password sign-in can be tried too.
+  const DEMO_PASSWORD = 'ontime-demo';
 
   const ACCOUNTS = [
     { email: 'ms.rivera@demo.school', name: 'Ms. Rivera', label: 'Ms. Rivera', description: 'Teacher and admin, with two classes' },
@@ -180,6 +182,9 @@
       configure();
       offset = 0;
       win.setup();
+      const passwordsId = mock.globals.PropertiesService.getScriptProperties().getProperty('PASSWORDS_SHEET_ID');
+      const passwords = mock.globals.SpreadsheetApp.openById(passwordsId).getSheets()[0];
+      for (const a of ACCOUNTS) passwords.appendRow([a.email, DEMO_PASSWORD, a.name, 'Demo account']);
       const realNow = baseNow();
       const at = ms => { offset = ms - baseNow(); };
       const iso = ms => new Date(ms).toISOString();
@@ -321,6 +326,7 @@
     return {
       ready,
       accounts: ACCOUNTS.map(a => Object.assign({}, a)),
+      password: DEMO_PASSWORD,
       idTokenFor,
       handle,
       reset,
