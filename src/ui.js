@@ -370,9 +370,17 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Header: the app's mark, the page title (on the class page, a button that opens the class list), then Open sheet,
-  // the sync status, Everyone out (admins) and Sign out. opts: { title, classes, currentClassId, isAdmin, sheetUrl,
-  // sync (show the status line), links: [{ label, href }] }. Returns { root, sync, update(opts) }.
+  // Header: the app's mark, the page title (on the class page, a button that opens the class list), then the sync
+  // status, and the buttons together: Open sheet, Everyone out (admins), the page's links and Sign out. Each button has
+  // a tooltip. opts: { title, classes, currentClassId, isAdmin, sheetUrl, sync (show the status line),
+  // links: [{ label, href, tip }] }. Returns { root, sync, update(opts) }.
+
+  const TIPS = {
+    switchClass: 'Switch to another class, or set up a new one',
+    openSheet: "Open this class's Google Sheet in a new tab: every trip, with each student's totals and late rates",
+    everyoneOut: 'Every student out of class right now, across the school',
+    signOut: 'Sign out of OnTime on this device',
+  };
 
   function sortClasses(classes) {
     return classes.slice().sort((a, b) => str(a.name).localeCompare(str(b.name), undefined, { numeric: true, sensitivity: 'base' }));
@@ -383,6 +391,30 @@
     if (ctx.demo) return el('button', { type: 'button', class: cls, onclick: () => toast(TEXT.demoSheet) }, label);
     if (!SHEET_RE.test(str(url))) return null;
     return el('a', { class: cls, href: str(url), target: '_blank', rel: 'noopener noreferrer' }, label);
+  }
+
+  // A tooltip: a short note under a control, shown on hover (after a moment) or keyboard focus, never on a tap. The note
+  // is an element the control points to (aria-describedby), so screen readers read it too. It sits centred under the
+  // control, or lines up with its left or right edge when centred would run off the screen. Esc hides it.
+  let tipCount = 0;
+  function withTip(control, text) {
+    if (!control || !text) return control;
+    const id = 'tip-' + (++tipCount);
+    control.setAttribute('aria-describedby', id);
+    const tip = el('span', { class: 'tip', role: 'tooltip', id }, str(text));
+    const wrap = el('span', { class: 'tip-wrap' }, control, tip);
+    const place = () => {
+      wrap.classList.remove('tip-off');
+      if (typeof control.getBoundingClientRect !== 'function' || !document.documentElement) return;
+      const r = control.getBoundingClientRect();
+      const half = tip.getBoundingClientRect().width / 2;
+      const mid = r.left + r.width / 2;
+      wrap.classList.toggle('tip-start', mid - half < 8);
+      wrap.classList.toggle('tip-end', mid - half >= 8 && mid + half > document.documentElement.clientWidth - 8);
+    };
+    wrap.addEventListener('mouseenter', place);
+    wrap.addEventListener('focusin', place);
+    return wrap;
   }
 
   function header(ctx, opts) {
@@ -401,13 +433,17 @@
     document.addEventListener('click', e => {
       if (menu && !menu.hidden && !menu.contains(e.target) && !(switchBtn && switchBtn.contains(e.target))) closeMenu(false);
     });
+    // Esc hides a tooltip that's showing, until the pointer or the focus moves to another button.
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') for (const w of root.querySelectorAll('.tip-wrap')) w.classList.add('tip-off');
+    });
 
     function build() {
       const wasOpen = !!(menu && !menu.hidden);
       menu = null;
       switchBtn = null;
       const brand = el('a', { class: 'brand', href: pageUrl(ctx, 'index.html') },
-        el('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }),
+        el('img', { src: 'assets/uas-globe-white.webp', alt: '', width: 36, height: 36 }),
         el('span', { class: 'brand-name' }, str(ctx.config.appName || 'OnTime')));
 
       let title;
@@ -440,18 +476,18 @@
         const onEsc = e => { if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); e.stopPropagation(); closeMenu(true); } };
         switchBtn.addEventListener('keydown', onEsc);
         menu.addEventListener('keydown', onEsc);
-        title = el('h1', { class: 'top-title' }, switchBtn);
+        title = el('h1', { class: 'top-title' }, withTip(switchBtn, TIPS.switchClass));
       } else {
         title = el('h1', { class: 'top-title' }, str(o.title || ''));
       }
 
       const actions = el('nav', { class: 'top-actions', 'aria-label': 'Page' });
       addKids(actions, [
-        o.sheetUrl ? sheetLink(ctx, o.sheetUrl, 'Open sheet', 'top-link') : null,
         o.sync ? sync : null,
-        o.isAdmin && ctx.page !== 'admin' ? el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out') : null,
-        (o.links || []).map(l => el('a', { class: 'top-link', href: l.href }, str(l.label))),
-        ctx.api && ctx.api.getSession() ? el('button', { type: 'button', class: 'top-link', onclick: () => signOut(ctx) }, 'Sign out') : null,
+        o.sheetUrl ? withTip(sheetLink(ctx, o.sheetUrl, 'Open sheet', 'top-link'), TIPS.openSheet) : null,
+        o.isAdmin && ctx.page !== 'admin' ? withTip(el('a', { class: 'top-link', href: pageUrl(ctx, 'admin.html') }, 'Everyone out'), TIPS.everyoneOut) : null,
+        (o.links || []).map(l => withTip(el('a', { class: 'top-link', href: l.href }, str(l.label)), l.tip)),
+        ctx.api && ctx.api.getSession() ? withTip(el('button', { type: 'button', class: 'top-link', onclick: () => signOut(ctx) }, 'Sign out'), TIPS.signOut) : null,
       ]);
       root.replaceChildren(el('div', { class: 'top-main' }, brand, title), actions);
       if (menu) {

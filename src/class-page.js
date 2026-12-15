@@ -346,7 +346,7 @@
 
   function renderRules() {
     const t = state.thresholds;
-    dom.rules.textContent = 'Late from ' + t.lateMinutes + ' min, very late from ' + t.veryLateMinutes + ' min. The same for every class in the school.';
+    dom.rules.textContent = 'Late from ' + t.lateMinutes + ' min, very late from ' + t.veryLateMinutes + ' min.';
   }
 
   // ---------------------------------------------------------------------------------------------

@@ -126,7 +126,7 @@ Times are in Asia/Kuwait, set in `apps-script/appsscript.json` and on every shee
 | [class.html](class.html), [src/class-page.js](src/class-page.js) | The teacher's home: Out now, search, the roster, timers, the late panel and undo |
 | [admin.html](admin.html), [src/admin-page.js](src/admin-page.js) | Everyone out now, for admins |
 | [config.js](config.js) | The only settings: the app and school name, the Google client ID, the script's address and the source link |
-| [styles.css](styles.css), [assets/](assets/) | The look: calm and mobile-first, large tap targets, and status colours that always come with a word |
+| [styles.css](styles.css), [assets/](assets/) | The look, the same as CensorSearch's and the CAPS AI Terminal Booking page's: school blue, white words, gold for what you can tap, and the school's globe. Mobile-first, large tap targets, and status colours that always come with a word |
 | [src/ui.js](src/ui.js) | What the pages share: start-up, demo mode, the header, sign-in buttons, messages and the sync status |
 | [src/api.js](src/api.js) | Talking to the script: the session, requests, and the outbox that keeps taps on the device until the script confirms them |
 | [src/signin.js](src/signin.js) | Google's sign-in button; it asks Google only who the teacher is |

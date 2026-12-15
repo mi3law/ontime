@@ -152,7 +152,7 @@ The page, the script and the sheet formulas all apply the same rules, and tests 
 
 ## Pages
 
-Four small HTML pages share `config.js`, `styles.css` and the session.
+Four small HTML pages share `config.js`, `styles.css` and the session. They have the school's look, the same as CensorSearch and the CAPS AI Terminal Booking page: school blue (#233e82), white words, gold for what you can act on, and the school's globe beside the name. Out, Late and Very late keep their green, orange and red, as deep fills with bright edges, and the class sheets keep their light colours.
 
 ### Landing page (`index.html`)
 
@@ -189,7 +189,7 @@ Signing in has no page of its own: the Google button appears on the landing page
 
 From the top:
 
-1. **Header:** the class name (tap to switch class or set up another), Open sheet, the sync status, Everyone out (admins only), Sign out.
+1. **Header:** the class name (tap to switch class or set up another), the sync status, then Open sheet, Everyone out (admins only) and Sign out together. Each header button has a tooltip on hover or keyboard focus.
 2. **Out now:** one card per student out of this class, longest first, each with the name, a timer (m:ss), the status word and the colour. Tap a card to sign the student in. With nobody out it reads "Nobody's out."
    If one of the teacher's other classes still has someone out, a line below says so ("Still out from Period 2: Sam Lee, 48 min"); tap it to sign them in.
 3. **Search:** filters the roster as you type, matching any part of the first or last name and ignoring case and accents. With one match, Enter signs that student out, or in if they're out. Esc clears the box, and it also clears after each action. On a laptop the box has focus when the page opens.
@@ -332,6 +332,7 @@ Made 15 December 2026:
 4. **OAuth client:** reuse CensorSearch's for now; OnTime gets its own later.
 5. **Who may set up a class:** any school account, for now. Students share the domain, but that's accepted for the pilot.
 6. **Approval:** none needed for the pilot in the author's own classes. OnTime goes to the administration once it's been used and tested.
+7. **Look:** the school's, shared with CensorSearch and the CAPS AI Terminal Booking page (school blue, white words, gold for what you can act on, the globe and the same favicons), instead of OnTime's first light look and clock icon. Dark only, as the other two.
 
 ## Still open
 

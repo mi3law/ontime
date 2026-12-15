@@ -191,7 +191,8 @@
     ctx.api.request('me').then(a => {
       const has = !!(a && Array.isArray(a.classes) && a.classes.length);
       state.header.update({
-        links: [has ? { label: 'Your classes', href: UI.pageUrl(ctx, 'index.html') } : { label: 'Set up a class', href: UI.pageUrl(ctx, 'setup.html') }],
+        links: [has ? { label: 'Your classes', href: UI.pageUrl(ctx, 'index.html'), tip: 'Go back to your classes' }
+          : { label: 'Set up a class', href: UI.pageUrl(ctx, 'setup.html'), tip: 'Set up a class of your own: its sheet and its roster' }],
       });
     }, () => {});
 
